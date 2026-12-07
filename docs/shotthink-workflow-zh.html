@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=960, initial-scale=1" />
+<title>ShotThink 工作流宣传动图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 960px;
+    height: 520px;
+    overflow: hidden;
+    background: #0B0F17;
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  svg {
+    display: block;
+    width: 960px;
+    height: 520px;
+  }
+  .mono {
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  }
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 960 520" width="960" height="520" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="bg-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#182234" />
+    </pattern>
+    <clipPath id="vp-clip">
+      <rect x="44" y="114" width="360" height="236" rx="4" />
+    </clipPath>
+    <mask id="sel-mask">
+      <rect x="44" y="114" width="360" height="236" fill="#FFFFFF" />
+      <rect id="mask-hole" x="62" y="176" width="324" height="156" rx="3" fill="#000000" />
+    </mask>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#F59E0B" />
+    </marker>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38BDF8" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="960" height="520" fill="#0B0F17" />
+  <rect x="0" y="0" width="960" height="520" fill="url(#bg-grid)" />
+
+  <!-- Top Header Bar -->
+  <g id="header">
+    <!-- Reticle Brand Mark -->
+    <rect x="32" y="16" width="28" height="28" rx="7" fill="#141C2B" stroke="#F59E0B" stroke-width="1.5" />
+    <path d="M 38 24 V 21 H 41 M 51 21 H 54 V 24 M 54 36 V 39 H 51 M 41 39 H 38 V 36" fill="none" stroke="#F59E0B" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="46" cy="30" r="2.8" fill="#38BDF8" />
+    <text x="70" y="35" fill="#F8FAFC" font-size="17" font-weight="700" letter-spacing="-0.3">ShotThink</text>
+    <line x1="162" y1="22" x2="162" y2="38" stroke="#1E293B" stroke-width="1.5" />
+    <text x="174" y="34" fill="#94A3B8" font-size="13" font-weight="500">网页框选标注，一键直发你的 ChatGPT / Gemini</text>
+
+    <!-- 4-Step Compact Indicator -->
+    <g id="step-1">
+      <circle id="s1-dot" cx="628" cy="30" r="4" fill="#38BDF8" />
+      <text id="s1-txt" x="638" y="34" fill="#E2E8F0" font-size="12" font-weight="600">框选标注</text>
+    </g>
+    <g id="step-2">
+      <circle id="s2-dot" cx="708" cy="30" r="4" fill="#334155" />
+      <text id="s2-txt" x="718" y="34" fill="#64748B" font-size="12" font-weight="600">预设发出</text>
+    </g>
+    <g id="step-3">
+      <circle id="s3-dot" cx="788" cy="30" r="4" fill="#334155" />
+      <text id="s3-txt" x="798" y="34" fill="#64748B" font-size="12" font-weight="600">快速直连</text>
+    </g>
+    <g id="step-4">
+      <circle id="s4-dot" cx="868" cy="30" r="4" fill="#334155" />
+      <text id="s4-txt" x="878" y="34" fill="#64748B" font-size="12" font-weight="600">当日归档</text>
+    </g>
+    <line x1="32" y1="56" x2="928" y2="56" stroke="#1E293B" stroke-width="1" />
+  </g>
+
+  <!-- ==================== LEFT ZONE: BROWSER CAPTURE ==================== -->
+  <g id="left-browser">
+    <rect x="32" y="72" width="384" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.5" />
+    <!-- Browser Top Chrome -->
+    <path d="M 32 84 A 12 12 0 0 1 44 72 H 404 A 12 12 0 0 1 416 84 V 106 H 32 Z" fill="#0F172A" />
+    <line x1="32" y1="106" x2="416" y2="106" stroke="#1E293B" stroke-width="1" />
+    <circle cx="50" cy="89" r="4" fill="#334155" />
+    <circle cx="64" cy="89" r="4" fill="#334155" />
+    <circle cx="78" cy="89" r="4" fill="#334155" />
+    <!-- URL Bar -->
+    <rect x="94" y="79" width="218" height="20" rx="5" fill="#161F31" stroke="#253249" stroke-width="1" />
+    <text x="104" y="93" fill="#94A3B8" font-size="11" class="mono">report.example.com/q4</text>
+    <!-- Shortcut Badge -->
+    <g id="shortcut-key">
+      <rect id="shortcut-bg" x="320" y="78" width="84" height="22" rx="5" fill="#161F31" stroke="#334155" stroke-width="1.2" />
+      <text id="shortcut-txt" x="362" y="93" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-weight="600" class="mono">Alt+Shift+S</text>
+    </g>
+
+    <!-- Web Page Content Inside Viewport -->
+    <g clip-path="url(#vp-clip)">
+      <rect x="44" y="114" width="360" height="236" fill="#0D1422" />
+      <!-- Article Header -->
+      <text x="64" y="138" fill="#E2E8F0" font-size="13.5" font-weight="700">2026 Q4 云服务营收与毛利趋势</text>
+      <text x="64" y="158" fill="#64748B" font-size="11">季度核心指标摘要 · 同比增速显著放大，海外业务占比创新高</text>
+
+      <!-- Chart Card on Web Page -->
+      <rect x="64" y="176" width="320" height="154" rx="8" fill="#131D30" stroke="#1E2C44" stroke-width="1" />
+      <!-- Subtle horizontal grid lines -->
+      <line x1="84" y1="216" x2="364" y2="216" stroke="#1D2A40" stroke-width="1" />
+      <line x1="84" y1="252" x2="364" y2="252" stroke="#1D2A40" stroke-width="1" />
+      <line x1="84" y1="288" x2="364" y2="288" stroke="#26354F" stroke-width="1" />
+      <!-- Chart Title -->
+      <text x="84" y="194" fill="#94A3B8" font-size="11" font-weight="600">季度营收 (亿美元)</text>
+      <text x="364" y="194" text-anchor="end" fill="#38BDF8" font-size="11.5" font-weight="700" class="mono">Q4: $4.8B (+38%)</text>
+      <!-- Bars -->
+      <rect x="96" y="264" width="38" height="28" rx="3" fill="#253859" />
+      <rect x="164" y="250" width="38" height="42" rx="3" fill="#2C4773" />
+      <rect x="232" y="234" width="38" height="58" rx="3" fill="#325D94" />
+      <rect x="300" y="216" width="38" height="76" rx="3" fill="#38BDF8" />
+      <!-- Trend Line -->
+      <polyline points="115,258 183,244 251,228 319,210" fill="none" stroke="#93C5FD" stroke-width="1.8" />
+      <circle cx="319" cy="210" r="3.5" fill="#F8FAFC" />
+      <!-- X Axis Labels -->
+      <text x="115" y="310" text-anchor="middle" fill="#64748B" font-size="10.5" class="mono">Q1</text>
+      <text x="183" y="310" text-anchor="middle" fill="#64748B" font-size="10.5" class="mono">Q2</text>
+      <text x="251" y="310" text-anchor="middle" fill="#64748B" font-size="10.5" class="mono">Q3</text>
+      <text x="319" y="310" text-anchor="middle" fill="#E2E8F0" font-size="10.5" font-weight="700" class="mono">Q4</text>
+
+      <!-- Capture Overlay Dimmer -->
+      <rect id="dim-layer" x="44" y="114" width="360" height="236" fill="#030712" fill-opacity="0.58" mask="url(#sel-mask)" opacity="0" />
+
+      <!-- Selection Marching Ants Box -->
+      <g id="selection-group" opacity="0">
+        <rect id="sel-rect" x="62" y="176" width="324" height="156" rx="3" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="6 4" />
+        <!-- Corner Reticle Handles -->
+        <rect id="hdl-tl" x="59" y="173" width="6" height="6" fill="#F8FAFC" stroke="#38BDF8" stroke-width="1.2" />
+        <rect id="hdl-tr" x="383" y="173" width="6" height="6" fill="#F8FAFC" stroke="#38BDF8" stroke-width="1.2" />
+        <rect id="hdl-bl" x="59" y="329" width="6" height="6" fill="#F8FAFC" stroke="#38BDF8" stroke-width="1.2" />
+        <rect id="hdl-br" x="383" y="329" width="6" height="6" fill="#F8FAFC" stroke="#38BDF8" stroke-width="1.2" />
+      </g>
+
+      <!-- Annotations: Red Focus Rect + Amber Arrow + Label -->
+      <g id="anno-rect-group" opacity="0">
+        <rect x="290" y="204" width="58" height="114" rx="5" fill="none" stroke="#EF4444" stroke-width="2.4" />
+      </g>
+      <g id="anno-arrow-group" opacity="0">
+        <line id="anno-arrow-line" x1="210" y1="220" x2="282" y2="220" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round" marker-end="url(#arrow-amber)" />
+        <rect x="126" y="208" width="78" height="24" rx="5" fill="#1E1608" stroke="#F59E0B" stroke-width="1.2" />
+        <text x="165" y="224" text-anchor="middle" fill="#FDE68A" font-size="11" font-weight="700">核对增速</text>
+      </g>
+    </g>
+
+    <!-- ShotThink 2.0 Floating Frosted Toolbar -->
+    <g id="toolbar" opacity="0">
+      <rect x="44" y="362" width="360" height="64" rx="10" fill="#161F30" stroke="#2D3B55" stroke-width="1.4" />
+      <!-- Row 1: Annotation tools + Preset Picker -->
+      <!-- Tool Buttons -->
+      <rect x="54" y="372" width="22" height="20" rx="4" fill="#2A161A" stroke="#EF4444" stroke-width="1.1" />
+      <rect x="60" y="377" width="10" height="10" fill="none" stroke="#F87171" stroke-width="1.4" />
+      <rect x="81" y="372" width="22" height="20" rx="4" fill="#2B210B" stroke="#F59E0B" stroke-width="1.1" />
+      <path d="M 86 386 L 97 377 M 92 377 H 97 V 382" fill="none" stroke="#FBBF24" stroke-width="1.5" stroke-linecap="round" />
+      <rect x="108" y="372" width="22" height="20" rx="4" fill="#1E293B" />
+      <text x="119" y="386" text-anchor="middle" fill="#94A3B8" font-size="11.5" font-weight="700">T</text>
+      <rect x="135" y="372" width="22" height="20" rx="4" fill="#1E293B" />
+      <rect x="141" y="377" width="4" height="4" fill="#94A3B8" />
+      <rect x="147" y="377" width="4" height="4" fill="#64748B" />
+      <rect x="141" y="383" width="4" height="4" fill="#64748B" />
+      <rect x="147" y="383" width="4" height="4" fill="#94A3B8" />
+
+      <!-- Quick Prompt Preset Pill -->
+      <g id="preset-pill">
+        <rect id="preset-bg" x="54" y="398" width="204" height="20" rx="5" fill="#111827" stroke="#334155" stroke-width="1.1" />
+        <text id="preset-txt" x="64" y="412" fill="#94A3B8" font-size="11" font-weight="600">预设：提炼数据与结论</text>
+        <text x="248" y="412" text-anchor="end" fill="#64748B" font-size="10">▾</text>
+      </g>
+
+      <!-- Signature Amber Split Button -->
+      <g id="send-cta">
+        <rect id="cta-bg" x="272" y="374" width="122" height="40" rx="8" fill="#F59E0B" />
+        <line x1="368" y1="382" x2="368" y2="406" stroke="#92400E" stroke-width="1.2" />
+        <text x="320" y="399" text-anchor="middle" fill="#0B0F17" font-size="13" font-weight="800">发送给 AI</text>
+        <text x="381" y="399" text-anchor="middle" fill="#0B0F17" font-size="12" font-weight="800">▾</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== CENTER ZONE: ZERO-API DIRECT BRIDGE ==================== -->
+  <g id="center-bridge">
+    <!-- Main Pipeline Track -->
+    <line x1="416" y1="226" x2="594" y2="226" stroke="#1E293B" stroke-width="2.5" stroke-dasharray="4 4" />
+    <line id="beam-1" x1="416" y1="226" x2="438" y2="226" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" opacity="0" />
+    <line id="beam-2" x1="578" y1="226" x2="594" y2="226" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow-cyan)" opacity="0" />
+    <!-- Moving Data Packet Dot -->
+    <circle id="packet-dot" cx="416" cy="226" r="5" fill="#F59E0B" stroke="#FEF3C7" stroke-width="1.5" opacity="0" />
+
+    <!-- Relay Hub Card -->
+    <g id="relay-card">
+      <rect id="relay-box" x="438" y="156" width="140" height="140" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.5" />
+      <!-- Shield Icon -->
+      <path d="M 508 172 L 520 177 V 187 C 520 194.5 514.8 200.5 508 203 C 501.2 200.5 496 194.5 496 187 V 177 Z" fill="#132238" stroke="#38BDF8" stroke-width="1.5" />
+      <path d="M 503 187 L 506.5 190.5 L 513.5 183" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="508" y="222" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="700">本地直连队列</text>
+      <!-- Guarantee Rows -->
+      <rect x="450" y="234" width="116" height="22" rx="5" fill="#0D1626" stroke="#1E293B" stroke-width="1" />
+      <text id="badge-noapi" x="508" y="249" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="600">零 API Key 直发</text>
+      <rect x="450" y="262" width="116" height="22" rx="5" fill="#0D1626" stroke="#1E293B" stroke-width="1" />
+      <text id="badge-fast" x="508" y="277" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="600">自动切快速模式</text>
+    </g>
+
+    <!-- Secondary Input Channel Card (Selected Text & Shortcuts) -->
+    <g id="text-channel" opacity="0">
+      <rect x="438" y="324" width="140" height="84" rx="10" fill="#0E1525" stroke="#1F2937" stroke-width="1.2" />
+      <text x="508" y="346" text-anchor="middle" fill="#E2E8F0" font-size="12" font-weight="700">也支持选中文字</text>
+      <text x="508" y="366" text-anchor="middle" fill="#94A3B8" font-size="10.5">右键菜单直接套预设</text>
+      <rect x="456" y="376" width="104" height="20" rx="4" fill="#162033" stroke="#253552" stroke-width="1" />
+      <text x="508" y="390" text-anchor="middle" fill="#38BDF8" font-size="10" font-weight="600" class="mono">Alt+Shift+1 / 2</text>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT ZONE: SIGNED-IN AI DAILY CHAT ==================== -->
+  <g id="right-ai">
+    <rect x="600" y="72" width="328" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.5" />
+
+    <!-- Dual Provider Header Tabs -->
+    <g id="provider-tabs">
+      <rect id="tab-gpt" x="614" y="84" width="146" height="30" rx="7" fill="#0F1F1C" stroke="#10B981" stroke-width="1.3" />
+      <circle cx="629" cy="99" r="4" fill="#10B981" />
+      <text x="640" y="103" fill="#ECFDF5" font-size="12" font-weight="700">ChatGPT</text>
+      <text x="750" y="103" text-anchor="end" fill="#6EE7B7" font-size="10.5" class="mono">Instant</text>
+
+      <rect id="tab-gem" x="768" y="84" width="146" height="30" rx="7" fill="#0E1B2E" stroke="#38BDF8" stroke-width="1.3" />
+      <circle cx="783" cy="99" r="4" fill="#38BDF8" />
+      <text x="794" y="103" fill="#F0F9FF" font-size="12" font-weight="700">Gemini</text>
+      <text x="904" y="103" text-anchor="end" fill="#7DD3FC" font-size="10.5" class="mono">Fast</text>
+    </g>
+
+    <!-- Daily Conversation Title Bar -->
+    <g id="daily-bar">
+      <rect x="614" y="124" width="300" height="36" rx="8" fill="#0D1525" stroke="#22304A" stroke-width="1.2" />
+      <text x="628" y="146" fill="#94A3B8" font-size="12">当日对话</text>
+      <text id="daily-date" x="684" y="146" fill="#F8FAFC" font-size="13" font-weight="700" class="mono">2026-12-07</text>
+      <rect x="866" y="132" width="36" height="20" rx="5" fill="#162844" />
+      <text x="884" y="146" text-anchor="middle" fill="#38BDF8" font-size="11" font-weight="700" class="mono">#01</text>
+    </g>
+
+    <!-- Fast Mode & Tab Reuse Banner -->
+    <g id="fast-banner" opacity="0">
+      <rect x="614" y="170" width="300" height="28" rx="6" fill="#1F1808" stroke="#D97706" stroke-width="1.2" />
+      <text x="764" y="188" text-anchor="middle" fill="#FDE68A" font-size="11.5" font-weight="600">已自动切回快速模式 · 复用同窗口标签页</text>
+    </g>
+
+    <!-- Delivered Message + Instant Reply Card -->
+    <g id="msg-card" opacity="0">
+      <rect x="614" y="208" width="300" height="134" rx="10" fill="#0D1525" stroke="#26354F" stroke-width="1.2" />
+      <!-- Mini Annotated Thumbnail -->
+      <rect x="626" y="220" width="90" height="62" rx="5" fill="#131D30" stroke="#334155" stroke-width="1" />
+      <rect x="636" y="256" width="10" height="18" rx="1.5" fill="#253859" />
+      <rect x="652" y="248" width="10" height="26" rx="1.5" fill="#2C4773" />
+      <rect x="668" y="240" width="10" height="34" rx="1.5" fill="#325D94" />
+      <rect x="684" y="230" width="10" height="44" rx="1.5" fill="#38BDF8" />
+      <rect x="680" y="226" width="18" height="50" rx="2" fill="none" stroke="#EF4444" stroke-width="1.5" />
+
+      <!-- Prompt Metadata -->
+      <rect x="726" y="220" width="120" height="20" rx="4" fill="#271D0A" stroke="#D97706" stroke-width="1" />
+      <text x="786" y="234" text-anchor="middle" fill="#FBBF24" font-size="10.5" font-weight="700">提炼数据与结论</text>
+      <text x="726" y="256" fill="#E2E8F0" font-size="11.5" font-weight="600">附带固定分析规则与标注</text>
+      <text x="726" y="274" fill="#64748B" font-size="10.5" class="mono">2026-12-07 · #01 · 19:32</text>
+
+      <!-- AI Quick Answer Preview -->
+      <rect x="626" y="292" width="276" height="38" rx="6" fill="#142033" stroke="#1E304A" stroke-width="1" />
+      <text x="638" y="308" fill="#38BDF8" font-size="10.5" font-weight="700">AI 快速结论</text>
+      <text x="638" y="323" fill="#CBD5E1" font-size="11">Q4 达 $4.8B (+38%)，需核对海外增速基数…</text>
+    </g>
+
+    <!-- Confirmed Delivery Status Box -->
+    <g id="status-ok" opacity="0">
+      <rect x="614" y="352" width="300" height="74" rx="10" fill="#06281E" stroke="#10B981" stroke-width="1.4" />
+      <circle cx="642" cy="389" r="14" fill="#065F46" stroke="#10B981" stroke-width="1.5" />
+      <path d="M 636 389 L 640.5 393.5 L 648.5 384.5" fill="none" stroke="#6EE7B7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="668" y="384" fill="#6EE7B7" font-size="13.5" font-weight="700">已确认发送 · 自动日期命名</text>
+      <text x="668" y="405" fill="#A7F3D0" font-size="11.5" opacity="0.82">不重复发图 · 不覆盖草稿 · 不中断回答</text>
+    </g>
+  </g>
+
+  <!-- ==================== BOTTOM SUMMARY FOOTER ==================== -->
+  <g id="footer">
+    <line x1="32" y1="458" x2="928" y2="458" stroke="#1E293B" stroke-width="1" />
+    <text id="footer-txt" x="480" y="488" text-anchor="middle" fill="#CBD5E1" font-size="14" font-weight="600" letter-spacing="0.4">
+      框选标注  ·  快捷提示词  ·  自动快速模式  ·  零 API Key 直连你的 ChatGPT / Gemini
+    </text>
+    <!-- Bottom Progress Bar -->
+    <rect x="0" y="517" width="960" height="3" fill="#131B2B" />
+    <rect id="progress-bar" x="0" y="517" width="0" height="3" fill="#F59E0B" />
+  </g>
+</svg>
+
+<script>
+  window.GIF_CONFIG = { duration: 12, fps: 15, width: 960, height: 520 };
+
+  const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+  const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+
+  const $ = id => document.getElementById(id);
+
+  function setStep(activeIdx) {
+    const colors = ['#38BDF8', '#F59E0B', '#38BDF8', '#10B981'];
+    for (let i = 1; i <= 4; i++) {
+      const doneOrActive = i <= activeIdx;
+      $(`s${i}-dot`).setAttribute('fill', doneOrActive ? colors[i - 1] : '#334155');
+      $(`s${i}-txt`).setAttribute('fill', i === activeIdx ? '#F8FAFC' : (i < activeIdx ? '#94A3B8' : '#64748B'));
+    }
+  }
+
+  window.renderAt = function renderAt(t) {
+    // Freeze final 2.5s completely (t >= 9.5 -> 12.0)
+    const time = Math.min(t, 9.5);
+
+    // Active step indicator
+    if (time < 2.6) setStep(1);
+    else if (time < 5.1) setStep(2);
+    else if (time < 7.9) setStep(3);
+    else setStep(4);
+
+    // 1. Shortcut keycap highlight (0.15s - 1.5s)
+    const keyActive = time >= 0.15 && time <= 1.6;
+    $('shortcut-bg').setAttribute('fill', keyActive ? '#0C2D48' : '#161F31');
+    $('shortcut-bg').setAttribute('stroke', keyActive ? '#38BDF8' : '#334155');
+    $('shortcut-txt').setAttribute('fill', keyActive ? '#E0F2FE' : '#94A3B8');
+
+    // 2. Selection box drag open (0.45s - 1.45s)
+    const selP = easeOut(seg(time, 0.45, 1.45));
+    const selVis = time >= 0.45 ? 1 : 0;
+    const w = Math.max(12, 324 * selP);
+    const h = Math.max(12, 156 * selP);
+    $('mask-hole').setAttribute('width', w.toFixed(1));
+    $('mask-hole').setAttribute('height', h.toFixed(1));
+    $('sel-rect').setAttribute('width', w.toFixed(1));
+    $('sel-rect').setAttribute('height', h.toFixed(1));
+    $('sel-rect').setAttribute('stroke-dashoffset', (-time * 24).toFixed(1));
+    $('hdl-tr').setAttribute('x', (62 + w - 3).toFixed(1));
+    $('hdl-bl').setAttribute('y', (176 + h - 3).toFixed(1));
+    $('hdl-br').setAttribute('x', (62 + w - 3).toFixed(1));
+    $('hdl-br').setAttribute('y', (176 + h - 3).toFixed(1));
+    $('dim-layer').setAttribute('opacity', (selVis * Math.min(1, selP * 1.4)).toFixed(3));
+    $('selection-group').setAttribute('opacity', selVis);
+
+    // 3. Annotations (1.55s - 2.35s)
+    $('anno-rect-group').setAttribute('opacity', easeOut(seg(time, 1.55, 1.9)).toFixed(3));
+    $('anno-arrow-group').setAttribute('opacity', easeOut(seg(time, 1.95, 2.35)).toFixed(3));
+
+    // 4. Floating Toolbar appears (2.45s - 2.95s)
+    const tbP = easeOut(seg(time, 2.45, 2.95));
+    $('toolbar').setAttribute('opacity', tbP.toFixed(3));
+    $('toolbar').setAttribute('transform', `translate(0, ${((1 - tbP) * 12).toFixed(2)})`);
+
+    // 5. Preset selection highlight (3.15s - 9.5s)
+    const presetOn = time >= 3.15;
+    $('preset-bg').setAttribute('fill', presetOn ? '#0F2537' : '#111827');
+    $('preset-bg').setAttribute('stroke', presetOn ? '#38BDF8' : '#334155');
+    $('preset-txt').setAttribute('fill', presetOn ? '#E0F2FE' : '#94A3B8');
+
+    // 6. Amber CTA click feedback (4.35s - 4.9s)
+    const ctaPress = time >= 4.35 && time <= 4.85;
+    $('cta-bg').setAttribute('fill', ctaPress ? '#FBBF24' : '#F59E0B');
+    $('send-cta').setAttribute('transform', ctaPress ? 'translate(0, 1.5)' : 'translate(0, 0)');
+
+    // 7. Data pipeline & Local Relay Hub (4.95s - 7.4s)
+    const p1 = easeOut(seg(time, 4.95, 5.45));
+    const p2 = easeOut(seg(time, 6.25, 6.85));
+    $('beam-1').setAttribute('opacity', p1 > 0 ? '1' : '0');
+    $('beam-1').setAttribute('x2', (416 + 22 * p1).toFixed(1));
+    $('beam-2').setAttribute('opacity', p2 > 0 ? '1' : '0');
+    $('beam-2').setAttribute('x2', (578 + 16 * p2).toFixed(1));
+
+    const dotVisible = time >= 4.95 && time <= 6.9;
+    $('packet-dot').setAttribute('opacity', dotVisible ? '1' : '0');
+    if (dotVisible) {
+      const dotP = clamp((time - 4.95) / 1.9);
+      $('packet-dot').setAttribute('cx', (416 + 178 * dotP).toFixed(1));
+    }
+
+    const relayActive = time >= 5.35;
+    $('relay-box').setAttribute('stroke', relayActive ? '#38BDF8' : '#1F2937');
+    $('badge-noapi').setAttribute('fill', time >= 5.55 ? '#6EE7B7' : '#94A3B8');
+    $('badge-fast').setAttribute('fill', time >= 5.85 ? '#FDE68A' : '#94A3B8');
+
+    // Secondary text channel card (5.9s - 6.6s)
+    const tcP = easeOut(seg(time, 5.9, 6.6));
+    $('text-channel').setAttribute('opacity', tcP.toFixed(3));
+    $('text-channel').setAttribute('transform', `translate(0, ${((1 - tcP) * 8).toFixed(2)})`);
+
+    // 8. Right AI Panel activations
+    const fastP = easeOut(seg(time, 6.7, 7.2));
+    $('fast-banner').setAttribute('opacity', fastP.toFixed(3));
+
+    const msgP = easeOut(seg(time, 7.25, 7.9));
+    $('msg-card').setAttribute('opacity', msgP.toFixed(3));
+    $('msg-card').setAttribute('transform', `translate(0, ${((1 - msgP) * 10).toFixed(2)})`);
+
+    const okP = easeOut(seg(time, 8.1, 8.8));
+    $('status-ok').setAttribute('opacity', okP.toFixed(3));
+    $('status-ok').setAttribute('transform', `translate(0, ${((1 - okP) * 10).toFixed(2)})`);
+
+    // 9. Footer emphasis & progress bar
+    $('footer-txt').setAttribute('fill', time >= 8.8 ? '#F8FAFC' : '#94A3B8');
+    const progW = clamp(time / 9.5) * 960;
+    $('progress-bar').setAttribute('width', progW.toFixed(1));
+  };
+
+  window.renderAt(9.5);
+</script>
+</body>
+</html>

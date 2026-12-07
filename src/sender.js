@@ -2,9 +2,10 @@
    No cookies, no private APIs, no security overrides.
    Ported from Mouse4's chrome-extension/sender.js. */
 (() => {
-  if (globalThis.shotThinkSenderInstalled === '1.1.0') return;
+  const senderRuntimeVersion = chrome.runtime.getManifest?.().version || 'dev';
+  if (globalThis.shotThinkSenderInstalled === senderRuntimeVersion) return;
   if(globalThis.shotThinkSenderListener) chrome.runtime.onMessage.removeListener(globalThis.shotThinkSenderListener);
-  globalThis.shotThinkSenderInstalled = '1.1.0';
+  globalThis.shotThinkSenderInstalled = senderRuntimeVersion;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const visible = el => el && el.getClientRects().length > 0 && el.getAttribute?.('aria-hidden')!=='true' &&
     (typeof getComputedStyle!=='function' || !['hidden','collapse'].includes(getComputedStyle(el).visibility) && getComputedStyle(el).display!=='none');
@@ -107,7 +108,8 @@
     .filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
   const selectedControl = el => el && (['aria-selected','aria-pressed','aria-checked'].some(name=>el.getAttribute?.(name)==='true') ||
     /^(active|checked|on)$/.test(el.getAttribute?.('data-state') || ''));
-  const instantLabel = value => /(?:\binstant\b|即时)/i.test((value || '').trim());
+  const instantLabel = value => /(?:\binstant\b|\bfast\b|即时|快速)/i.test((value || '').trim()) &&
+    !/(?:\bthinking\b|\bextended\b|\bheavy\b|\bpro\b|思考|深度思考|推理)/i.test((value || '').trim());
 
   function reasoningControl() {
     const candidates=[...document.querySelectorAll('button,[role="button"],[aria-haspopup],[data-testid*="model"],[data-testid*="reason"]')]
@@ -116,15 +118,15 @@
       const label=controlLabel(el);
       const metadata=[el.getAttribute?.('aria-label'),el.getAttribute?.('title'),el.getAttribute?.('data-testid')].filter(Boolean).join(' ');
       const hasModelOrEffort=/(?:gpt|sol|luna|astra|model|reasoning|thinking|effort|intelligence|模型|推理|思考)/i.test(metadata) ||
-        /(?:gpt|sol|luna|astra|instant|low|medium|high|max|extra\s+high|light|即时|低|中|高|极高)/i.test(label);
+        /(?:gpt|sol|luna|astra|instant|fast|low|medium|high|max|extra\s+high|light|thinking|pro|即时|快速|低|中|高|极高|思考)/i.test(label);
       return hasModelOrEffort && (el.getAttribute?.('aria-haspopup') || /(?:model|reasoning|thinking|effort|模型|推理|思考)/i.test(metadata));
     });
   }
 
   function instantOption() {
     return [...document.querySelectorAll('[role="menuitem"],[role="menuitemradio"],[role="option"],[role="radio"],button,[data-value]')]
-      .filter(visible).find(el=>instantLabel(controlLabel(el)) || /^instant$/i.test(el.getAttribute?.('data-value') || '') ||
-        /^(即时)$/i.test((el.getAttribute?.('data-value') || '').trim()));
+      .filter(visible).find(el=>instantLabel(controlLabel(el)) || /^(?:instant|fast)$/i.test(el.getAttribute?.('data-value') || '') ||
+        /^(?:即时|快速)$/i.test((el.getAttribute?.('data-value') || '').trim()));
   }
 
   function closeReasoningMenu(trigger) {
@@ -152,7 +154,6 @@
 
   async function prepareComposer(job) {
     await waitFor(composer, 30000, '找不到聊天输入框，请检查是否登录，或页面结构是否变化。');
-    const blankNewChat=!job.targetUrl && location.pathname==='/' && messageNodes().length===0;
     if(job.targetUrl) {
       if(location.href!==job.targetUrl) throw Error('当前页面不是保存的日期对话，已停止。');
     } else if (location.pathname !== '/' || messageNodes().length) throw Error('当前页面不是空白新对话，已停止。');
@@ -171,7 +172,9 @@
       await waitFor(()=>{const el=composer();return el && !readText(el) && el;},10000,'网页未清空旧失败草稿，已停止。');
     }
     await ensureChatMode();
-    if(blankNewChat) await ensureInstantMode();
+    // Always switch back to Instant/Fast mode when forceFastMode is enabled
+    // (including existing chats that were switched to Thinking/Pro earlier).
+    if(job.forceFastMode !== false) await ensureInstantMode();
     const input=await waitFor(composer,10000,'切换后找不到聊天输入框，已停止。');
     if (readText(input)) throw Error('发现已有草稿，已停止，避免覆盖。');
     return input;
@@ -275,7 +278,10 @@
   }
 
   async function renameDaily(message) {
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(message.title) || location.href!==message.url) throw Error('日期标题或目标对话不匹配，未改名。');
+    const currentUrl = `${location.origin}${location.pathname}`;
+    let expectedUrl = '';
+    try { const parsed = new URL(String(message.url || '')); expectedUrl = `${parsed.origin}${parsed.pathname}`; } catch {}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(message.title) || !expectedUrl || currentUrl!==expectedUrl) throw Error('日期标题或目标对话不匹配，未改名。');
 
     /*
      * Check the current title before doing anything.
@@ -290,11 +296,26 @@
     await waitFor(()=>!generating(),150000,'回答尚未结束，暂未改名。');
     // The title may have been set while we were waiting.
     if (alreadyNamed(message.title)) return {ok: true, alreadyNamed: true};
-    const currentRows=()=>[...document.querySelectorAll('a[href]')].filter(a=>!new URL(a.href).hash && new URL(a.href).pathname===location.pathname && visible(a));
+    const currentRows=()=>[...document.querySelectorAll('a[href]')].filter(a=>{
+      try { return !new URL(a.href).hash && new URL(a.href).pathname===location.pathname && visible(a); }
+      catch { return false; }
+    });
+    const isOptionsBtn = b => {
+      if (!visible(b)) return false;
+      const testid = b.getAttribute?.('data-testid') || '';
+      if (/conversation-options-button|history-item-\d+-options/i.test(testid)) return true;
+      return [b.getAttribute?.('aria-label'), b.getAttribute?.('title'), b.textContent].some(label =>
+        /^(?:打开)?(?:聊天|对话)(?:操作|选项|菜单)|^(?:更多|更多选项|选项)$|^(?:open\s+)?(?:chat|conversation)\s+options$|^(?:more|more\s+options|options)$/i.test((label || '').trim())
+      );
+    };
     const rowMenu=link=>{
       for(let row=link,depth=0;row && depth<6;row=row.parentElement,depth++) {
         if([...row.querySelectorAll('a[href]')].some(a=>/\/c\//.test(a.pathname) && a.pathname!==location.pathname))break;
-        const button=[...row.querySelectorAll('button')].find(b=>visible(b) && [b.getAttribute('aria-label'),b.getAttribute('title'),b.textContent].some(label=>/^(聊天操作|对话操作|chat options|conversation options|open conversation options)$/i.test((label || '').trim())));
+        try {
+          row.dispatchEvent?.(new PointerEvent('pointerenter', { bubbles: true }));
+          row.dispatchEvent?.(new MouseEvent('mouseover', { bubbles: true }));
+        } catch {}
+        const button=[...row.querySelectorAll('button'), ...row.querySelectorAll('[role="button"]')].find(isOptionsBtn);
         if(button)return button;
       }
       return null;
@@ -302,13 +323,18 @@
     const currentLink=()=>currentRows().find(link=>link.textContent.trim()===message.title) || currentRows()[0];
     if(currentLink()?.textContent.trim()===message.title || document.title===message.title)return {ok:true};
     if(!currentRows().some(link=>rowMenu(link))) {
-      const sidebar=[...document.querySelectorAll('button')].find(b=>visible(b) && /^(显示侧边栏|打开侧边栏|show sidebar|open sidebar)$/i.test(b.getAttribute('aria-label') || ''));
+      const sidebar=[...document.querySelectorAll('button'), ...document.querySelectorAll('[role="button"]')].find(b=>visible(b) && /^(?:显示|打开|展开|切换)侧边栏$|^(?:show|open|toggle)\s+sidebar$/i.test((b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim()));
       if(sidebar)sidebar.click();
     }
     const menu=await waitFor(()=>{
       for(const link of currentRows()) {const button=rowMenu(link);if(button)return button;}
       const header=document.querySelector('button[data-testid="conversation-options-button"]');
       if(visible(header))return header;
+      const headerFallback=[...document.querySelectorAll('header button, main button')].find(b=>
+        visible(b) && !b.closest('form') &&
+        /^(?:打开)?(?:对话|聊天)(?:操作|选项)|^(?:open\s+)?(?:chat|conversation)\s+options$/i.test((b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim())
+      );
+      if(headerFallback)return headerFallback;
       return null;
     },10000,'找不到当前聊天的重命名菜单。');
     /*
@@ -319,8 +345,9 @@
      * The reliable signal is whether a Rename item is on screen, so that is
      * checked first.
      */
+    const isRenameItem=el=>visible(el) && /^(rename|重命名)(?:\s*r)?$/i.test(readText(el));
     const renameItemVisible=()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')]
-      .some(el=>visible(el) && /^(rename|重命名)$/i.test(readText(el)));
+      .some(isRenameItem);
     const menuOpened=()=>renameItemVisible() ||
       menu?.getAttribute?.('aria-expanded')==='true' ||
       [...document.querySelectorAll('[role="menu"]')].some(visible);
@@ -332,16 +359,37 @@
       if(!menuOpened())menu.click();
     }
     await waitFor(menuOpened,5000,'当前聊天的操作菜单未展开，日期命名未完成。');
-    const rename=await waitFor(()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')].find(el=>visible(el) && /^(rename|重命名)$/i.test(readText(el))),5000,'找不到重命名选项。');
+    const rename=await waitFor(()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')].find(isRenameItem),5000,'找不到重命名选项。');
     rename.click();
-    const input=await waitFor(()=>[...document.querySelectorAll('[role="dialog"] input, input[type="text"]')].find(el=>visible(el) && !el.closest('form:has(textarea),nav')),5000,'找不到标题编辑框。');
+    const isRenameInput = el => {
+      if (!visible(el)) return false;
+      const type = String(el.getAttribute?.('type') || 'text').toLowerCase();
+      if (!['text', 'search', ''].includes(type)) return false;
+      if (el.closest?.('form:has(textarea)')) return false;
+      const meta = [el.getAttribute?.('aria-label'), el.getAttribute?.('placeholder')].filter(Boolean).join(' ');
+      if (/search|搜索/i.test(meta)) return false;
+      return true;
+    };
+    const findRenameInput = () => {
+      const active = document.activeElement;
+      if (active?.tagName === 'INPUT' && isRenameInput(active)) return active;
+      const preferred = [...document.querySelectorAll('[role="dialog"] input, input[type="text"]')].find(isRenameInput);
+      if (preferred) return preferred;
+      return [...document.querySelectorAll('nav input, aside input, input')].find(isRenameInput) || null;
+    };
+    const input=await waitFor(findRenameInput,5000,'找不到标题编辑框。');
+    try { input.focus?.(); input.select?.(); } catch {}
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,message.title);
     input.dispatchEvent(new Event('input',{bubbles:true}));
     input.dispatchEvent(new Event('change',{bubbles:true}));
-    const dialog=input.closest('[role="dialog"]') || input.closest('form') || input.parentElement.parentElement;
-    const save=[...dialog.querySelectorAll('button')].find(b=>visible(b) && /^(save|保存|确认)$/i.test(readText(b)));
+    const dialog=input.closest?.('[role="dialog"]') || input.closest?.('form') || input.parentElement?.parentElement;
+    const save=dialog ? [...(dialog.querySelectorAll?.('button') || [])].find(b=>visible(b) && /^(save|保存|确认|rename|重命名)$/i.test(readText(b))) : null;
     if(save)save.click();
-    else {input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));input.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',bubbles:true}));}
+    else {
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));
+      input.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));
+      try { input.blur?.(); } catch {}
+    }
     // Accept either signal. The sidebar link can be stale or virtualised while
     // the document title has already updated, so requiring both was a false
     // negative that reported a completed rename as failed.
@@ -352,12 +400,17 @@
   /** True when the conversation already carries the target title. */
   function alreadyNamed(title) {
     if (document.title === title) return true;
+    const normalizedDocTitle = String(document.title || '')
+      .replace(/^\[Cindy\]\s*/i, '')
+      .replace(/\s*[-–—|·]\s*ChatGPT\s*$/i, '')
+      .trim();
+    if (normalizedDocTitle === title) return true;
     // The sidebar row for the current conversation.
     const rows=[...document.querySelectorAll('a[href]')].filter(a=>{
       try { return !new URL(a.href).hash && new URL(a.href).pathname===location.pathname && visible(a); }
       catch { return false; }
     });
-    if (rows.some(a=>a.textContent.trim()===title)) return true;
+    if (rows.some(a=>a.textContent.trim()===title || a.getAttribute?.('title')?.trim()===title)) return true;
     // The header title, which updates before the sidebar does.
     const header=[...document.querySelectorAll('h1,h2,[data-testid*="conversation-title"]')]
       .find(el=>visible(el));

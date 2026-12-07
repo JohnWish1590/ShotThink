@@ -22,6 +22,7 @@ const overlay = await read('src/overlay.js');
 const manifest = JSON.parse(await read('manifest.json'));
 const diagnose = await read('ui/diagnose.js');
 const background = await read('src/background.js');
+const daily = await read('src/daily.js');
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -52,6 +53,15 @@ function mouse4ButtonCssPx() {
 }
 
 /* ------------------------------------------------------- visibility bugs */
+
+test('sending a capture does not create a delivery status popup', () => {
+  const start = overlay.indexOf('  async function sendToAi()');
+  const end = overlay.indexOf('  /* ------------------------------------------------------------ long capture */', start);
+  assert.ok(start >= 0 && end > start);
+  const flow = overlay.slice(start, end);
+  assert.match(flow, /teardown\(\)/);
+  assert.doesNotMatch(flow, /showDeliveryReceipt|captureStatus|attachShadow/);
+});
 
 test('the toolbar is created hidden', () => {
   // Regression: .st-toolbar { display: flex } overrides [hidden], so without an
@@ -107,6 +117,68 @@ test('the toolbar is revealed only after a valid selection', () => {
   const hide = overlay.indexOf('toolbar.hidden = true');
   assert.ok(reveal > 0, 'selection completion must reveal the toolbar');
   assert.ok(hide > 0, 'starting a selection must hide it');
+});
+
+test('the capture hint is visible before dragging and fades when dragging starts', () => {
+  assert.match(overlay, /className = 'st-capture-hint'/);
+  assert.match(overlay, /showCaptureHint\(\)/);
+  assert.match(overlay, /hideCaptureHint\(\)/);
+  assert.match(overlay, /is-leaving/);
+});
+
+test('the selection toolbar shows a provider-aware Split-Button destination and preset picker', () => {
+  assert.match(overlay, /className = 'st-send-main'/);
+  assert.match(overlay, /className = 'st-target'/);
+  assert.match(overlay, /className = 'st-preset-btn'/);
+  assert.match(overlay, /\$\{provider\} · \$\{t\('当日对话'\)\}/);
+  assert.match(overlay, /attachShadow\(\{ mode: 'open' \}\)/);
+});
+
+test('a narrow selection left-aligns the toolbar with the selection', () => {
+  assert.match(overlay, /const alignLeft = sel\.w < w/);
+  assert.match(overlay, /clampX\(alignLeft \? sel\.x : sel\.x \+ sel\.w - w, w\)/);
+});
+
+test('the target control can load and submit a selected conversation and preset', () => {
+  assert.match(overlay, /st-target-menu/);
+  assert.match(overlay, /type: 'listQuickTargets'/);
+  assert.match(overlay, /type: 'listChatTargets'/);
+  assert.match(overlay, /provider: targetChoice\?\.provider/);
+  assert.match(overlay, /targetUrl: targetChoice\?\.kind === 'conversation'/);
+  assert.match(overlay, /presetId: state\.selectedPreset\?\.id/);
+  assert.match(background, /message\.type === 'listQuickTargets'/);
+  assert.match(background, /message\.type === 'listChatTargets'/);
+  assert.match(background, /normalizeChatTarget/);
+  assert.match(daily, /async function prepareSelectedConversation/);
+  assert.match(background, /prepareSelectedConversationForProvider/);
+  const target = overlay.indexOf('toolbar.append(targetWrap)');
+  const cancel = overlay.indexOf("toolbar.append(iconButton(SVG.cancel");
+  assert.ok(target > 0 && target < cancel, 'the Split-Button target group must sit before Cancel');
+});
+
+test('the target menu keeps names readable and fits the available height', () => {
+  assert.match(overlay, /white-space: normal/);
+  assert.match(overlay, /min-height: 34px/);
+  assert.match(overlay, /overflow-wrap: anywhere/);
+  assert.match(overlay, /function positionPopover/);
+  assert.match(overlay, /menuEl\.style\.maxHeight/);
+  assert.match(overlay, /menuEl\.style\.bottom/);
+  assert.match(overlay, /menuEl\.style\.width/);
+});
+
+test('the Split-Button target control keeps labels ellipsized and cleans up listeners', () => {
+  assert.match(overlay, /\.st-target-wrap \{/);
+  assert.match(overlay, /\.st-send-main \{[\s\S]*?white-space: nowrap/);
+  assert.match(overlay, /\.st-target-label \{[^}]*text-overflow: ellipsis/);
+  assert.match(overlay, /window\.removeEventListener\('resize', onWindowResize\)/);
+  assert.match(overlay, /window\.removeEventListener\('keydown', onWindowKeyDown, \{ capture: true \}\)/);
+});
+
+test('the queue retries stale tabs and replaces raw tab ids with a useful error', () => {
+  assert.match(background, /function isMissingTabError/);
+  assert.match(background, /function normalizeQueueError/);
+  assert.match(background, /async function prepareQueueTab/);
+  assert.match(background, /await prepareQueueTab\(job, selectedConversation\)/);
 });
 
 /* ------------------------------------------------------------ sizing bug */
@@ -188,10 +260,9 @@ test('picking the text tool opens the editor immediately', () => {
 });
 
 test('the editor is centred on the click point, not cornered there', () => {
-  // The commit reads the origin from dataset, because the box is centred on it.
   assert.match(overlay, /dataset\.originX/, 'the click point must be remembered');
-  assert.match(overlay, /point\.x - width \/ 2/, 'the box must be centred horizontally');
-  assert.match(overlay, /point\.y - height \/ 2/, 'the box must be centred vertically');
+  assert.match(overlay, /screenPt\.x - width \/ 2/, 'the box must be centred horizontally');
+  assert.match(overlay, /screenPt\.y - height \/ 2/, 'the box must be centred vertically');
 });
 
 test('the editor opens where the mouse is', () => {
@@ -205,7 +276,7 @@ test('the editor opens where the mouse is', () => {
 test('the editor is kept off the toolbar and inside the viewport', () => {
   const open = overlay.slice(overlay.indexOf('function openTextEditorAtDefaultPoint'));
   const body = open.slice(0, open.indexOf('\n  function pointInRect'));
-  assert.match(body, /overlapsPanel\(point\)/, 'must not open under the toolbar');
+  assert.match(body, /overlapsPanel\(/, 'must not open under the toolbar');
   assert.match(body, /Math\.max\(8, Math\.min\(point\.x/, 'must stay inside the viewport');
 });
 
@@ -395,13 +466,24 @@ test('a missing activeTab grant is not reported as an uncapturable page', () => 
 
 /* ------------------------------------------------------- language / theme */
 
-test('language defaults to the browser locale', async () => {
-  // Requirement: a Chinese browser shows Chinese, anything else shows English,
-  // but the user can override either way.
+test('capture language follows the browser locale, not the page language', async () => {
+  // Every extension surface uses the browser locale by default. A stored
+  // language choice remains an explicit override.
   assert.match(background, /shotThinkLang/);
   const i18n = await read('src/i18n.js');
-  assert.match(i18n, /getUILanguage/, 'must read the browser language');
+  assert.match(i18n, /getUILanguage/, 'extension pages need a browser fallback');
+  assert.match(i18n, /\^zh\(\?:\[-_\]\|\$\)/, 'all zh locales must be Chinese');
   assert.match(i18n, /shotThinkSetLanguage/, 'must allow an explicit override');
+  assert.match(i18n, /shotThinkTextFor/, 'background menus need a language-scoped translator');
+  assert.match(background, /function normalizeUiLanguage\(value\)/);
+  assert.match(background, /function resolveUiLanguage\(\)/);
+  assert.doesNotMatch(background, /function readPageLanguage/);
+});
+
+test('the screenshot context entry uses a ShotThink mark instead of a camera emoji', async () => {
+  assert.match(background, /const CAPTURE_MENU_MARK = '◈'/);
+  assert.doesNotMatch(background, /📷/);
+  assert.match(background, /CAPTURE_MENU_MARK/);
 });
 
 test('both extension pages offer a language switch', async () => {
@@ -419,6 +501,15 @@ test('both extension pages offer a theme switch', async () => {
     assert.match(html, /data-theme-opt="dark"/, `${page} needs dark`);
     assert.match(html, /data-theme-opt="system"/, `${page} needs follow-system`);
   }
+});
+
+test('the options page offers a default AI selector', async () => {
+  const html = await read('ui/options.html');
+  const options = await read('ui/options.js');
+  assert.match(html, /id="providerSeg"/);
+  assert.match(html, /data-provider="chatgpt"/);
+  assert.match(html, /data-provider="gemini"/);
+  assert.match(options, /defaultProvider/);
 });
 
 test('the stylesheet defines both themes', async () => {
@@ -514,7 +605,7 @@ test('menu-open detection does not depend on aria-expanded alone', async () => {
   // Radix popovers do not always expose aria-expanded, and a re-render can
   // replace the trigger. A visible Rename item is the reliable signal.
   const sender = await read('src/sender.js');
-  const fn = sender.slice(sender.indexOf('const renameItemVisible'));
+  const fn = sender.slice(sender.indexOf('const isRenameItem'));
   const body = fn.slice(0, fn.indexOf('const menuOpened'));
   assert.match(body, /rename\|重命名/, 'must look for the Rename item');
   const opened = sender.slice(sender.indexOf('const menuOpened='));

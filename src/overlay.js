@@ -1,19 +1,5 @@
-/* ShotThink overlay: region selection, annotation, toolbar, long capture.
- *
- * The UI is a direct port of Mouse4's SnippingToolBar (ui/toolbar.py) and
- * SnippingWindow (main.pyw). Structure, palette, radii and icon geometry are
- * copied rather than reinterpreted, so the two tools feel identical.
- *
- * Annotation model (unchanged from Mouse4, maps 1:1 onto canvas):
- *
- *   { type, color, start, end, rect, path, text, size }
- *
- *   drawRect    -> ctx.strokeRect
- *   drawEllipse -> ctx.ellipse
- *   drawPath    -> moveTo / lineTo
- *   draw_arrow  -> line + arrowhead polygon
- *   mosaic      -> downscale, then upscale with smoothing off
- *   text        -> ctx.fillText with a bold UI font
+/* ShotThink 2.0 capture overlay: Shadow DOM isolated, Split-Button toolbar,
+ * quick prompt presets, marching-ants selection, annotation & long capture.
  */
 (() => {
   if (globalThis.shotThinkOverlay) {
@@ -21,54 +7,41 @@
     return;
   }
 
-  /* --------------------------------------------------------- theme constants
-   * Copied from Mouse4/ui/theme.py so the two products look the same.
-   * The pin button is omitted: a web page cannot pin a window to the desktop.
-   */
+  /* --------------------------------------------------------- design tokens */
 
   const ACCENT = '#2997FF';
+  const BRAND = '#FFBB09';
+  const BRAND_HOVER = '#FFCB3D';
   const PALETTE = ['#FF3B30', '#FFCC00', '#34C759', '#2997FF', '#00FFFF', '#FF2D95', '#FFFFFF', '#000000'];
-  /* Annotation font sizes. 16px is the default because it matches ordinary
-     body text; Mouse4's 24 was sized for a desktop tool, not for marking up a
-     web page. */
   const FONT_SIZES = [12, 16, 20, 24, 32, 40, 48];
   const DEFAULT_FONT_SIZE = 16;
-  const MASK = 'rgba(0,0,0,0.45)';
+  const MASK_IDLE = 'rgba(0,0,0,0.26)';
+  const MASK_ACTIVE = 'rgba(0,0,0,0.52)';
   const MIN_SELECTION = 10;
   const DOUBLE_CLICK_MS = 320;
-
-  /* Button edge length in CSS pixels. 22 was chosen after live feedback: 31
-     (Mouse4's adapt_to_screen result) read as oversized, 26 was still large.
-     22 keeps the icon near body-text height. */
   const BASE_BUTTON_PX = 22;
   const DEFAULT_BUTTON_PX = 22;
 
-  /* i18n.js is injected first, but the overlay must never hard-fail if a stale
-     tab still has an older build cached. Fall back to the raw string. */
   const t = text =>
     typeof globalThis.shotThinkText === 'function' ? globalThis.shotThinkText(text) : text;
 
-  const BTN_COLORS = {
-    undo: '#D98585',
-    long: '#7AA2F7',
-    ok: '#68DC8C',
-    ai: '#9BE7B0',
-    cancel: '#9DA9BF'
-  };
-
-  /* SVG paths copied from Mouse4/ui/theme.py APPLE_SVGS. */
   const SVG = {
-    rect: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-    ellipse: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    rect: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    ellipse: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
     arrow: '<svg viewBox="0 0 24 24"><path d="M6 18 L18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 6 H18 V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     pen: '<svg viewBox="0 0 24 24"><path d="M4 15 C7 7, 9.5 19, 12.5 11.5 S17.5 6, 20 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    text: '<svg viewBox="0 0 24 24"><path d="M4 6 H20 V9.5 H14 V18 H10 V9.5 H4 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    text: '<svg viewBox="0 0 24 24"><path d="M5 6 H19 M12 6 V19 M9 19 H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     mosaic: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M10 4v16M15 4v16M4 15h16" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-    undo: '<svg viewBox="0 0 24 24"><path d="M7 6 A8 8 0 1 1 7 18 M7 6 L4 3 M7 6 L10 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    undo: '<svg viewBox="0 0 24 24"><path d="M8 7 H15 A5 5 0 0 1 15 17 H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M11 4 L7.5 7 L11 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     long: '<svg viewBox="0 0 24 24"><path d="M12 4 V20 M8 8 L12 4 L16 8 M8 16 L12 20 L16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     ok: '<svg viewBox="0 0 24 24"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    ai: '<svg viewBox="0 0 24 24"><path d="M2.8 18 L6.8 6 H10.5 L14.5 18 M4.2 14 H13.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 6 V18 M16.2 6 H19.8 M16.2 18 H19.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    cancel: '<svg viewBox="0 0 24 24"><path d="M7.5 7.5 L16.5 16.5 M16.5 7.5 L7.5 16.5" transform="translate(0 -3)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'
+    send: '<svg viewBox="0 0 24 24"><path d="M3.5 5 L20.5 12 L3.5 19 L6.8 12 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6.8 12 H20.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    spark: '<svg viewBox="0 0 24 24"><path d="M12 3 L14.2 9.2 L20.5 11.5 L14.2 13.8 L12 20 L9.8 13.8 L3.5 11.5 L9.8 9.2 Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+    question: '<svg viewBox="0 0 24 24"><path d="M4 6 A3 3 0 0 1 7 3 H17 A3 3 0 0 1 20 6 V14 A3 3 0 0 1 17 17 H10 L5 21 V17 A3 3 0 0 1 4 14 Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.5 8.5 H15.5 M8.5 12 H13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24"><path d="M6.5 9.5 L12 15 L17.5 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    capture: '<svg viewBox="0 0 24 24"><path d="M8 3 H3 V8 M16 3 H21 V8 M3 16 V21 H8 M21 16 V21 H16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cancel: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'
   };
 
   /* ------------------------------------------------------------------ state */
@@ -90,43 +63,77 @@
     busy: false,
     windowId: null,
     toolbarScale: DEFAULT_BUTTON_PX,
-    lastPointer: null
+    lastPointer: null,
+    presets: [],
+    selectedPreset: null
   };
 
+  let host = null;
+  let shadow = null;
   let root = null;
   let canvas = null;
   let ctx = null;
+  let selectionBox = null;
   let toolbar = null;
   let colorsPanel = null;
   let textInput = null;
   let toast = null;
+  let captureHint = null;
+  let sendMainButton = null;
+  let sendProviderDot = null;
+  let targetLabel = null;
+  let targetButton = null;
+  let targetMenu = null;
+  let targetChoice = null;
+  let presetButton = null;
+  let presetLabel = null;
+  let presetMenu = null;
+  let questionToggle = null;
+  let questionBox = null;
+  let questionInput = null;
+  let undoButton = null;
+  let defaultProvider = 'chatgpt';
+  let targetRequest = 0;
+
+  /* --------------------------------------------------------- global listeners */
+
+  function onWindowResize() {
+    resizeCanvas();
+  }
+
+  function onWindowKeyDown(event) {
+    if (!state.open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (textInput) { cancelTextInput(); return; }
+      if (targetMenu && !targetMenu.hidden) { hideTargetMenu(); return; }
+      if (presetMenu && !presetMenu.hidden) { hidePresetMenu(); return; }
+      if (questionBox && !questionBox.hidden) { toggleQuestionBox(false); return; }
+      teardown();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !textInput && document.activeElement !== questionInput) {
+      if (state.annotations.length) {
+        event.preventDefault();
+        undo();
+      }
+    }
+  }
 
   /* --------------------------------------------------------------- DOM setup */
 
   function buildDom() {
+    document.querySelectorAll('shotthink-overlay-host').forEach(node => node.remove());
+    host = document.createElement('shotthink-overlay-host');
+    host.setAttribute('data-shotthink', '1');
+    host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:block;pointer-events:auto;';
+    shadow = host.attachShadow({ mode: 'open' });
+
     root = document.createElement('div');
     root.id = 'shotthink-root';
     root.setAttribute('data-shotthink', '1');
 
-    /*
-     * Scale factor for the toolbar.
-     *
-     * Mouse4's `adapt_to_screen` multiplies by `logicalDotsPerInch / 144`.
-     * Since `logicalDotsPerInch` is 96 * devicePixelRatio, the button's physical
-     * size is
-     *
-     *     46 * (96 * dpr) / 144  =  46 * dpr * 0.667  physical px
-     *
-     * which in CSS pixels divides out to a constant 46 * 96 / 144 = 30.7.
-     * CSS pixels already encode OS scaling, so the factor must not depend on
-     * devicePixelRatio.
-     *
-     * The resulting 31px read as oversized in practice, so the base button size
-     * is now a user setting (26 / 28 / 31) stored as `toolbarScale`. The scale
-     * variable stays a ratio so every other dimension follows automatically.
-     */
-    // --st-scale is the button edge length in CSS pixels; every other dimension
-    // is expressed as a fraction of it, so one setting drives the whole toolbar.
     const buttonPx = state.toolbarScale || DEFAULT_BUTTON_PX;
     root.style.setProperty('--st-scale', String(buttonPx));
 
@@ -134,118 +141,304 @@
     canvas.id = 'shotthink-canvas';
     root.append(canvas);
 
+    // SVG marching-ants selection frame (inspired by Allow Copy+).
+    selectionBox = document.createElement('div');
+    selectionBox.className = 'st-selection-frame';
+    selectionBox.hidden = true;
+    selectionBox.innerHTML =
+      '<svg class="st-ants-svg"><rect class="st-ants-bg" x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" fill="none"/>' +
+      '<rect class="st-ants-fg" x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" fill="none"/></svg>';
+    root.append(selectionBox);
+
     const style = document.createElement('style');
     style.textContent = `
+      :host {
+        all: initial;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
       #shotthink-root {
         position: fixed; inset: 0; z-index: 2147483647;
         margin: 0; padding: 0; cursor: crosshair;
-        font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        color: #E5E5EA;
         -webkit-user-select: none; user-select: none;
       }
-      /* During long capture the shield stays interactive so the page cannot be
-         clicked while slices are being taken. Scrolling is driven
-         programmatically by captureLongPage, not by wheel events. */
       #shotthink-canvas { position: absolute; inset: 0; display: block; }
 
-      /* Toolbar: Mouse4 APPLE_THEME['toolbar_css']
-         Every size below is in CSS pixels and is multiplied by --st-scale
-         (see buildDom), so the toolbar keeps Mouse4's physical proportions on
-         a display with browser zoom or OS scaling. A hard-coded 42px button
-         rendered ~79px tall at devicePixelRatio 1.875, which looked huge. */
+      .st-selection-frame {
+        position: fixed;
+        pointer-events: none;
+        z-index: 2;
+        overflow: visible;
+      }
+      .st-selection-frame[hidden] { display: none !important; }
+      .st-ants-svg {
+        position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+      }
+      .st-ants-bg { stroke: rgba(255,255,255,0.92); stroke-width: 1.75; }
+      .st-ants-fg {
+        stroke: #111114; stroke-width: 1.75; stroke-dasharray: 6 6;
+        animation: st-marching-ants 0.55s linear infinite;
+      }
+      @keyframes st-marching-ants {
+        0% { stroke-dashoffset: 0; }
+        100% { stroke-dashoffset: -12; }
+      }
+
+      /* Floating toolbar: calm dark frosted capsule with ONE clear primary CTA */
       .st-toolbar {
-        position: fixed; display: flex; align-items: center;
-        gap: calc(var(--st-scale) * 0.097px);
-        padding: calc(var(--st-scale) * 0.226px) calc(var(--st-scale) * 0.258px);
-        background: rgba(24,24,27,0.97);
-        border: 1px solid rgba(255,255,255,0.14);
-        border-radius: calc(var(--st-scale) * 0.548px);
-        box-shadow: 0 10px 34px rgba(0,0,0,0.45);
+        position: fixed; z-index: 10;
+        display: flex; align-items: center; flex-wrap: nowrap;
+        max-width: calc(100vw - 16px);
+        gap: calc(var(--st-scale) * 0.12px);
+        padding: calc(var(--st-scale) * 0.22px) calc(var(--st-scale) * 0.28px);
+        background: rgba(20, 20, 24, 0.94);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: calc(var(--st-scale) * 0.48px);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(0, 0, 0, 0.55);
         pointer-events: auto;
       }
-      /* A flex display overrides the browser default [hidden] rule, so the
-         attribute has to be honoured explicitly or the toolbar shows before a
-         region is selected. */
-      .st-toolbar[hidden], .st-colors[hidden] { display: none !important; }
+      .st-toolbar[hidden], .st-colors[hidden], .st-question-pop[hidden], .st-menu[hidden] {
+        display: none !important;
+      }
       .st-toolbar button {
-        display: flex; align-items: center; justify-content: center;
+        all: unset;
+        box-sizing: border-box;
+        display: inline-flex; align-items: center; justify-content: center;
         width: calc(var(--st-scale) * 1px);
         height: calc(var(--st-scale) * 1px);
-        padding: 0; margin: 0;
-        background: transparent; border: none;
-        border-radius: calc(var(--st-scale) * 0.355px);
-        color: #E5E5EA; cursor: pointer;
+        border-radius: calc(var(--st-scale) * 0.30px);
+        color: #D4D4D8; cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+        flex: 0 0 auto;
       }
-      .st-toolbar button:hover { background: rgba(255,255,255,0.12); color: #fff; }
-      .st-toolbar button[data-active="1"] { background: rgba(41,151,255,0.30); color: ${ACCENT}; }
-      .st-toolbar button:disabled { opacity: .38; cursor: default; }
-      .st-toolbar button:disabled:hover { background: transparent; }
+      .st-toolbar button:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+      .st-toolbar button[data-active="1"] {
+        background: rgba(41, 151, 255, 0.24);
+        color: #60B0FF;
+      }
+      .st-toolbar button:disabled { opacity: 0.32; cursor: default; pointer-events: none; }
+      .st-toolbar button:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
       .st-toolbar svg {
         width: calc(var(--st-scale) * 0.522px);
         height: calc(var(--st-scale) * 0.522px);
         display: block;
       }
-
-      /* Result buttons keep Mouse4's per-action colours. */
-      .st-toolbar button[data-kind] { border-radius: calc(var(--st-scale) * 0.355px); }
-      .st-toolbar button[data-kind="undo"]   { background: ${BTN_COLORS.undo};   color: #210F12; }
-      .st-toolbar button[data-kind="long"]   { background: ${BTN_COLORS.long};   color: #101827; }
-      .st-toolbar button[data-kind="ok"]     { background: ${BTN_COLORS.ok};     color: #07140B; }
-      .st-toolbar button[data-kind="ai"]     { background: ${BTN_COLORS.ai};     color: #07140B; }
-      .st-toolbar button[data-kind="cancel"] { background: ${BTN_COLORS.cancel}; color: #151A28; }
-      .st-toolbar button[data-kind]:hover { filter: brightness(1.08); }
+      .st-toolbar button[data-kind="ok"]:hover { background: rgba(104, 220, 140, 0.18); color: #7EE8A1; }
+      .st-toolbar button[data-kind="cancel"]:hover { background: rgba(239, 68, 68, 0.20); color: #FCA5A5; }
+      .st-toolbar button[data-has-value="1"] { color: ${BRAND}; background: rgba(255, 187, 9, 0.14); }
 
       .st-sep {
-        width: 1px; height: calc(var(--st-scale) * 0.839px);
-        background: rgba(255,255,255,0.18);
-        margin: 0 calc(var(--st-scale) * 0.065px);
+        width: 1px;
+        height: calc(var(--st-scale) * 0.72px);
+        background: rgba(255, 255, 255, 0.14);
+        margin: 0 calc(var(--st-scale) * 0.08px);
+        flex: 0 0 auto;
       }
 
-      /* Colour panel: Mouse4 APPLE_THEME['panel_css'] + combo_css */
+      /* Preset trigger pill */
+      .st-preset-wrap { position: relative; display: flex; align-items: center; }
+      .st-toolbar .st-preset-btn {
+        width: auto;
+        min-height: calc(var(--st-scale) * 1px);
+        padding: 0 8px;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #E4E4E7;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        max-width: 128px;
+      }
+      .st-toolbar .st-preset-btn:hover { background: rgba(255, 255, 255, 0.13); color: #FFFFFF; }
+      .st-toolbar .st-preset-btn[data-has-value="1"] {
+        border-color: rgba(255, 187, 9, 0.42);
+        background: rgba(255, 187, 9, 0.14);
+        color: #FFE082;
+      }
+      .st-preset-label {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px;
+      }
+      .st-toolbar .st-preset-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+
+      /* Split Send CTA (inspired by Allow Copy+'s smart-btn-group) */
+      .st-target-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: stretch;
+        border-radius: calc(var(--st-scale) * 0.32px);
+        box-shadow: 0 2px 12px rgba(255, 187, 9, 0.28);
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .st-toolbar .st-send-main {
+        width: auto;
+        min-height: calc(var(--st-scale) * 1px);
+        padding: 0 10px;
+        gap: 6px;
+        background: ${BRAND};
+        color: #141416;
+        font-size: 12px;
+        font-weight: 700;
+        border-radius: calc(var(--st-scale) * 0.32px) 0 0 calc(var(--st-scale) * 0.32px);
+        max-width: 210px;
+        white-space: nowrap;
+      }
+      .st-toolbar .st-send-main:hover { background: ${BRAND_HOVER}; color: #111113; }
+      .st-provider-dot {
+        width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+        background: #10A37F; box-shadow: 0 0 0 1.5px rgba(20, 20, 22, 0.28);
+      }
+      .st-provider-dot[data-provider="gemini"] { background: #2563EB; }
+      .st-target-label {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 165px;
+      }
+      .st-toolbar .st-target {
+        width: auto;
+        min-width: calc(var(--st-scale) * 0.92px);
+        min-height: calc(var(--st-scale) * 1px);
+        padding: 0 6px;
+        background: ${BRAND};
+        color: #141416;
+        border-left: 1px solid rgba(20, 20, 22, 0.18);
+        border-radius: 0 calc(var(--st-scale) * 0.32px) calc(var(--st-scale) * 0.32px) 0;
+        white-space: nowrap;
+      }
+      .st-toolbar .st-target:hover { background: ${BRAND_HOVER}; color: #111113; }
+      .st-toolbar .st-target svg { width: 14px; height: 14px; }
+
+      /* Popover menus (Target menu & Preset menu) */
+      .st-menu {
+        position: absolute; z-index: 20;
+        top: calc(100% + 8px); right: 0;
+        display: flex; flex-direction: column; gap: 2px;
+        width: min(310px, calc(100vw - 16px));
+        padding: 6px;
+        background: rgba(24, 24, 28, 0.98);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 10px;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.04);
+        overflow-y: auto; overflow-x: hidden;
+      }
+      .st-menu::-webkit-scrollbar { width: 6px; }
+      .st-menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 99px; }
+      .st-menu-heading {
+        padding: 6px 9px 3px;
+        color: #8E8E98;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+      }
+      .st-menu-divider { height: 1px; background: rgba(255,255,255,0.10); margin: 4px 6px; }
+      .st-toolbar .st-menu-item {
+        display: flex; align-items: flex-start; gap: 8px;
+        width: 100%; min-height: 34px; height: auto;
+        padding: 7px 9px;
+        border-radius: 7px;
+        background: transparent; color: #E4E4E7;
+        font-size: 12.5px; line-height: 1.35; text-align: left;
+        white-space: normal; overflow-wrap: anywhere;
+        justify-content: flex-start;
+      }
+      .st-toolbar .st-menu-item:hover { background: rgba(255, 187, 9, 0.16); color: #FFFFFF; }
+      .st-toolbar .st-menu-item[data-selected="1"] {
+        background: rgba(255, 187, 9, 0.24);
+        color: #FFE49E;
+        font-weight: 600;
+      }
+      .st-menu-badge {
+        flex: 0 0 auto;
+        margin-top: 2px;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: rgba(16, 163, 127, 0.20);
+        color: #6EE7B7;
+      }
+      .st-menu-badge[data-provider="gemini"] {
+        background: rgba(66, 133, 244, 0.22);
+        color: #93C5FD;
+      }
+      .st-menu-empty { padding: 7px 9px; color: #9A9AA4; font-size: 12px; }
+      .st-menu-sub { display: block; color: #9A9AA4; font-size: 11px; margin-top: 2px; font-weight: 400; }
+
+      /* Colour & font size panel */
       .st-colors {
-        position: fixed; display: flex; align-items: center;
-        gap: calc(var(--st-scale) * 0.323px);
-        padding: calc(var(--st-scale) * 0.194px) calc(var(--st-scale) * 0.323px);
-        background: rgba(24,24,27,0.96);
-        border: 1px solid rgba(255,255,255,0.12);
-        border-radius: calc(var(--st-scale) * 0.452px);
-        box-shadow: 0 8px 26px rgba(0,0,0,0.4);
+        position: fixed; z-index: 9;
+        display: flex; align-items: center;
+        gap: calc(var(--st-scale) * 0.30px);
+        padding: calc(var(--st-scale) * 0.20px) calc(var(--st-scale) * 0.32px);
+        background: rgba(20, 20, 24, 0.94);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: calc(var(--st-scale) * 0.42px);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
         pointer-events: auto;
       }
       .st-colors select {
-        width: calc(var(--st-scale) * 2.19px);
-        padding: calc(var(--st-scale) * 0.097px) calc(var(--st-scale) * 0.194px);
-        background: rgba(255,255,255,0.10); color: #fff;
-        border: 1px solid rgba(255,255,255,0.18);
-        border-radius: calc(var(--st-scale) * 0.258px);
-        font: inherit;
+        width: calc(var(--st-scale) * 2.25px);
+        padding: calc(var(--st-scale) * 0.08px) calc(var(--st-scale) * 0.20px);
+        background: rgba(255, 255, 255, 0.10); color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: calc(var(--st-scale) * 0.24px);
+        font: inherit; font-size: 12px;
       }
-      .st-colors select option { background: #2b2b2b; color: #fff; }
+      .st-colors select option { background: #222226; color: #fff; }
       .st-swatch {
-        width: calc(var(--st-scale) * 0.774px);
-        height: calc(var(--st-scale) * 0.774px);
+        width: calc(var(--st-scale) * 0.76px);
+        height: calc(var(--st-scale) * 0.76px);
         padding: 0;
-        border-radius: calc(var(--st-scale) * 0.387px);
-        border: 2px solid rgba(255,255,255,0.35);
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.35);
         cursor: pointer;
       }
       .st-swatch[data-active="1"] { outline: 2px solid #fff; outline-offset: 1px; }
 
-      /* Inline text entry.
-         A faint frame is required, not decoration: on a white page the caret is
-         invisible without one, so the user cannot tell where typing will land.
-         The frame is deliberately thin and translucent so it locates the caret
-         without covering the content underneath, which is what the heavier
-         white-on-dark box in 0.4.0 got wrong. Two rings make it work on both
-         light and dark backgrounds: the blue border shows on light content, the
-         dark outer ring shows on dark content. */
+      /* Floating optional question bar */
+      .st-question-pop {
+        position: fixed; z-index: 9;
+        display: flex; align-items: center; gap: 8px;
+        width: min(440px, calc(100vw - 16px));
+        padding: 8px 10px;
+        background: rgba(20, 20, 24, 0.96);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 10px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+        pointer-events: auto;
+      }
+      .st-question-pop input {
+        flex: 1 1 auto; min-width: 0;
+        padding: 6px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.07);
+        color: #FFFFFF;
+        font: inherit; font-size: 12.5px;
+        outline: none;
+        user-select: text;
+      }
+      .st-question-pop input:focus { border-color: ${BRAND}; }
+      .st-question-pop input::placeholder { color: #8E8E98; }
+      .st-question-send {
+        all: unset; box-sizing: border-box;
+        padding: 6px 12px; border-radius: 7px;
+        background: ${BRAND}; color: #141416;
+        font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      }
+      .st-question-send:hover { background: ${BRAND_HOVER}; }
+
+      /* Inline text annotation editor */
       .st-input {
-        position: fixed; min-width: 24px;
-        /* content-box: the width set below is the text area, so padding and the
-           frame are added on top and the wrap point stays predictable. */
+        position: fixed; z-index: 12; min-width: 24px;
         box-sizing: content-box;
-        /* The frame follows the annotation colour, so it doubles as a preview of
-           what will be committed. The fill is barely tinted: enough to locate
-           the caret on a white page, not enough to cover the content. */
         background: rgba(0, 0, 0, 0.06);
         border: 1px solid currentColor;
         border-radius: 2px;
@@ -254,8 +447,6 @@
         padding: 1px 3px; margin: 0;
         resize: none;
         font-weight: bold; font-family: "Microsoft YaHei", -apple-system, sans-serif;
-        /* line-height 1 exactly matches the canvas line box, so the glyphs sit
-           where they will sit after commit. */
         line-height: 1;
         text-align: center;
         overflow: hidden;
@@ -264,44 +455,67 @@
         pointer-events: auto;
         caret-color: currentColor;
       }
-      /* A 1px halo keeps the caret and glyphs visible on a same-coloured
-         background without drawing a frame. */
       .st-input::selection { background: rgba(41,151,255,0.45); }
 
-      /* Long-capture progress */
+      /* HUD capture hint & toast */
       .st-toast {
-        position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
+        position: fixed; z-index: 15; left: 50%; bottom: 32px; transform: translateX(-50%);
         padding: 9px 18px; border-radius: 10px;
-        background: rgba(24,24,27,0.96); color: #E5E5EA;
-        border: 1px solid rgba(255,255,255,0.14);
+        background: rgba(20, 20, 24, 0.96); color: #E5E5EA;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
         font-size: 13px; font-weight: 600; white-space: nowrap;
         pointer-events: none;
       }
+      .st-capture-hint {
+        position: fixed; z-index: 14; left: 50%; top: 24px; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px);
+        padding: 9px 16px; border-radius: 999px;
+        background: rgba(20, 20, 24, 0.94); color: #FFFFFF;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(0, 0, 0, 0.5);
+        font-size: 13.5px; font-weight: 600; white-space: nowrap;
+        pointer-events: none; user-select: none;
+        transition: opacity 220ms ease, transform 220ms ease;
+      }
+      .st-capture-hint svg { width: 18px; height: 18px; color: ${BRAND}; flex: 0 0 auto; }
+      .st-capture-hint .st-hint-sub { color: #A1A1AA; font-size: 12px; font-weight: 500; }
+      .st-capture-hint.is-leaving { opacity: 0; transform: translate(-50%, -10px); }
+      .st-capture-hint[hidden] { display: none !important; }
     `;
-    root.append(style);
-    document.documentElement.append(root);
+
+    shadow.append(style, root);
+    document.documentElement.append(host);
   }
 
   function teardown() {
     cancelTextInput();
-    root?.remove();
-    root = canvas = ctx = toolbar = colorsPanel = textInput = toast = null;
+    window.removeEventListener('resize', onWindowResize);
+    window.removeEventListener('keydown', onWindowKeyDown, { capture: true });
+    host?.remove();
+    host = shadow = root = canvas = ctx = selectionBox = toolbar = colorsPanel = textInput = toast = captureHint = null;
+    sendMainButton = sendProviderDot = targetButton = targetLabel = targetMenu = targetChoice = null;
+    presetButton = presetLabel = presetMenu = questionToggle = questionBox = questionInput = undoButton = null;
+    targetRequest += 1;
     Object.assign(state, {
       annotations: [], drafting: null, mode: null, selection: null,
       selecting: false, anchor: null, frame: null, open: false,
-      longCapture: false, busy: false, lastClickAt: 0, lastClickPos: null
+      longCapture: false, busy: false, lastClickAt: 0, lastClickPos: null,
+      selectedPreset: null
     });
   }
 
   /* ---------------------------------------------------------------- toolbar */
 
-  function iconButton(svg, title, { kind, onClick, id } = {}) {
+  function iconButton(svg, title, { kind, onClick, id, className } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     button.title = t(title);
     button.setAttribute('aria-label', t(title));
     if (kind) button.dataset.kind = kind;
     if (id) button.dataset.id = id;
+    if (className) button.className = className;
     button.innerHTML = svg;
     button.addEventListener('click', event => {
       event.stopPropagation();
@@ -313,8 +527,6 @@
   function buildToolbar() {
     toolbar = document.createElement('div');
     toolbar.className = 'st-toolbar';
-    // Hidden until a region is selected; Mouse4 shows the toolbar only after
-    // the user has dragged out a selection.
     toolbar.hidden = true;
 
     const toolDefs = [
@@ -329,34 +541,132 @@
       toolbar.append(iconButton(svg, title, { id: `tool-${mode}`, onClick: () => setMode(mode) }));
     }
 
+    undoButton = iconButton(SVG.undo, '撤销', { kind: 'undo', onClick: () => undo() });
+    toolbar.append(undoButton);
     toolbar.append(separator());
 
-    toolbar.append(iconButton(SVG.undo, '撤销', {
-      kind: 'undo',
-      onClick: () => { undo(); }
+    toolbar.append(iconButton(SVG.long, '长截图', { kind: 'long', onClick: () => void runLongCapture() }));
+    toolbar.append(iconButton(SVG.ok, '保存并复制', { kind: 'ok', onClick: () => void saveAndCopy() }));
+
+    questionToggle = iconButton(SVG.question, '补一句问题（可选）', {
+      id: 'question-toggle',
+      onClick: () => toggleQuestionBox()
+    });
+    questionToggle.setAttribute('aria-expanded', 'false');
+    toolbar.append(questionToggle);
+
+    // Quick prompt preset picker
+    const presetWrap = document.createElement('div');
+    presetWrap.className = 'st-preset-wrap';
+    presetButton = document.createElement('button');
+    presetButton.type = 'button';
+    presetButton.className = 'st-preset-btn';
+    presetButton.setAttribute('aria-haspopup', 'listbox');
+    presetButton.setAttribute('aria-expanded', 'false');
+    const sparkIcon = document.createElement('span');
+    sparkIcon.innerHTML = SVG.spark;
+    sparkIcon.setAttribute('aria-hidden', 'true');
+    presetLabel = document.createElement('span');
+    presetLabel.className = 'st-preset-label';
+    presetButton.append(sparkIcon, presetLabel);
+    presetButton.addEventListener('click', event => {
+      event.stopPropagation();
+      togglePresetMenu();
+    });
+    presetMenu = document.createElement('div');
+    presetMenu.className = 'st-menu st-preset-menu';
+    presetMenu.setAttribute('role', 'listbox');
+    presetMenu.hidden = true;
+    presetWrap.append(presetButton, presetMenu);
+    toolbar.append(presetWrap);
+    updatePresetButton();
+
+    toolbar.append(iconButton(SVG.settings, '设置', {
+      id: 'open-settings',
+      onClick: () => {
+        void chrome.runtime.sendMessage({ type: 'openOptionsPage' }).catch(() => {});
+        teardown();
+      }
     }));
 
     toolbar.append(separator());
 
-    toolbar.append(iconButton(SVG.long, '长截图', {
-      kind: 'long',
-      onClick: () => void runLongCapture()
-    }));
-    toolbar.append(iconButton(SVG.ok, '保存并复制', {
-      kind: 'ok',
-      onClick: () => void saveAndCopy()
-    }));
-    toolbar.append(iconButton(SVG.ai, '发送给 AI', {
-      kind: 'ai',
-      onClick: () => void sendToAi()
-    }));
-    toolbar.append(iconButton(SVG.cancel, '取消', {
-      kind: 'cancel',
-      onClick: () => teardown()
-    }));
+    // Split Send Button: left main CTA sends directly to active destination,
+    // right chevron opens destination dropdown.
+    if (!targetChoice) {
+      targetChoice = { provider: defaultProvider, kind: 'daily', url: '', title: '' };
+    }
+    const targetWrap = document.createElement('div');
+    targetWrap.className = 'st-target-wrap';
 
+    sendMainButton = document.createElement('button');
+    sendMainButton.type = 'button';
+    sendMainButton.className = 'st-send-main';
+    sendMainButton.dataset.kind = 'ai';
+    sendProviderDot = document.createElement('span');
+    sendProviderDot.className = 'st-provider-dot';
+    targetLabel = document.createElement('span');
+    targetLabel.className = 'st-target-label';
+    sendMainButton.append(sendProviderDot, targetLabel);
+    sendMainButton.addEventListener('click', event => {
+      event.stopPropagation();
+      void sendToAi();
+    });
+
+    targetButton = document.createElement('button');
+    targetButton.type = 'button';
+    targetButton.className = 'st-target';
+    targetButton.title = t('切换目标对话');
+    targetButton.setAttribute('aria-label', t('切换目标对话'));
+    targetButton.setAttribute('aria-haspopup', 'listbox');
+    targetButton.setAttribute('aria-expanded', 'false');
+    targetButton.innerHTML = SVG.chevron;
+    targetButton.addEventListener('click', event => {
+      event.stopPropagation();
+      void toggleTargetMenu();
+    });
+
+    targetMenu = document.createElement('div');
+    targetMenu.className = 'st-menu st-target-menu';
+    targetMenu.setAttribute('role', 'listbox');
+    targetMenu.hidden = true;
+
+    targetWrap.append(sendMainButton, targetButton, targetMenu);
+    toolbar.append(targetWrap);
+    updateTargetButton();
+
+    toolbar.append(iconButton(SVG.cancel, '取消', { kind: 'cancel', onClick: () => teardown() }));
     root.append(toolbar);
 
+    // Optional question floating popover
+    questionBox = document.createElement('div');
+    questionBox.className = 'st-question-pop';
+    questionBox.hidden = true;
+    questionInput = document.createElement('input');
+    questionInput.type = 'text';
+    questionInput.maxLength = 2000;
+    questionInput.placeholder = t('补一句问题（可选），例如：解释红框里的内容');
+    questionInput.addEventListener('pointerdown', event => event.stopPropagation());
+    questionInput.addEventListener('input', () => {
+      if (questionToggle) questionToggle.dataset.hasValue = questionInput.value.trim() ? '1' : '0';
+    });
+    questionInput.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key === 'Escape') { toggleQuestionBox(false); return; }
+      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void sendToAi(); }
+    });
+    const qSend = document.createElement('button');
+    qSend.type = 'button';
+    qSend.className = 'st-question-send';
+    qSend.textContent = t('发送');
+    qSend.addEventListener('click', event => {
+      event.stopPropagation();
+      void sendToAi();
+    });
+    questionBox.append(questionInput, qSend);
+    root.append(questionBox);
+
+    // Colour & font-size drilldown panel
     colorsPanel = document.createElement('div');
     colorsPanel.className = 'st-colors';
     colorsPanel.hidden = true;
@@ -374,7 +684,6 @@
       state.fontSize = Number(select.value);
       if (textInput) {
         textInput.style.fontSize = `${state.fontSize}px`;
-        // Re-measure: the box has to follow the new glyph width.
         textInput.dispatchEvent(new Event('input'));
       }
       void chrome.runtime
@@ -390,15 +699,13 @@
       swatch.style.background = color;
       swatch.dataset.color = color;
       swatch.setAttribute('aria-label', color);
-      swatch.addEventListener('click', () => {
+      swatch.addEventListener('click', event => {
+        event.stopPropagation();
         state.color = color;
         for (const other of colorsPanel.querySelectorAll('.st-swatch')) {
           other.dataset.active = other.dataset.color === color ? '1' : '0';
         }
-        // Keep an open editor in sync, otherwise the box shows one colour while
-        // the committed annotation records another.
         if (textInput) applyInputColor(textInput, color);
-        // Remember the choice for the next capture.
         void chrome.runtime
           .sendMessage({ type: 'saveAnnotatePrefs', color })
           .catch(() => {});
@@ -419,57 +726,199 @@
     return line;
   }
 
-  /**
-   * Place the toolbar the way Mouse4's show_toolbar does:
-   * below the selection, else above it, else inside its top edge.
-   */
-  /**
-   * Place the toolbar, and the colour panel beneath it.
-   *
-   * Measured sizes cannot be trusted while an element is hidden: a `hidden`
-   * element reports 0x0, which made the panel's position fall back to a guess
-   * and overlap the toolbar. The toolbar is therefore always measured after
-   * being shown, and the panel's height is only needed when it is visible.
-   */
+  function toggleQuestionBox(force) {
+    if (!questionBox || !questionToggle) return;
+    const willShow = typeof force === 'boolean' ? force : questionBox.hidden;
+    if (willShow) {
+      hideTargetMenu();
+      hidePresetMenu();
+    }
+    questionBox.hidden = !willShow;
+    questionToggle.setAttribute('aria-expanded', String(willShow));
+    positionToolbar();
+    if (willShow) questionInput?.focus();
+  }
+
+  function updatePresetButton() {
+    if (!presetButton || !presetLabel) return;
+    const active = state.selectedPreset;
+    const text = active
+      ? (active.emoji ? `${active.emoji} ${active.name}` : active.name)
+      : t('默认规则');
+    presetLabel.textContent = text;
+    presetButton.title = `${t('提示词预设')}: ${text}`;
+    presetButton.dataset.hasValue = active ? '1' : '0';
+  }
+
+  function hidePresetMenu() {
+    if (!presetMenu) return;
+    presetMenu.hidden = true;
+    presetButton?.setAttribute('aria-expanded', 'false');
+  }
+
+  function togglePresetMenu() {
+    if (!presetMenu || !presetButton) return;
+    if (!presetMenu.hidden) { hidePresetMenu(); return; }
+    hideTargetMenu();
+    presetMenu.hidden = false;
+    presetButton.setAttribute('aria-expanded', 'true');
+    presetMenu.replaceChildren();
+
+    const heading = document.createElement('div');
+    heading.className = 'st-menu-heading';
+    heading.textContent = t('选择提示词预设');
+    presetMenu.append(heading);
+
+    const addOption = (preset, titleText, descText) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'st-menu-item';
+      btn.setAttribute('role', 'option');
+      const selected = (!preset && !state.selectedPreset) || (preset && state.selectedPreset?.id === preset.id);
+      btn.dataset.selected = selected ? '1' : '0';
+      const body = document.createElement('span');
+      body.textContent = titleText;
+      if (descText) {
+        const sub = document.createElement('span');
+        sub.className = 'st-menu-sub';
+        sub.textContent = descText.slice(0, 68) + (descText.length > 68 ? '…' : '');
+        body.append(sub);
+      }
+      btn.append(body);
+      btn.addEventListener('click', event => {
+        event.stopPropagation();
+        state.selectedPreset = preset;
+        updatePresetButton();
+        hidePresetMenu();
+      });
+      presetMenu.append(btn);
+    };
+
+    addOption(null, `✦ ${t('默认分析规则')}`, t('使用设置页中保存的默认规则'));
+    if (state.presets.length) {
+      const divider = document.createElement('div');
+      divider.className = 'st-menu-divider';
+      presetMenu.append(divider);
+      for (const preset of state.presets) {
+        const label = preset.emoji ? `${preset.emoji} ${preset.name}` : preset.name;
+        addOption(preset, label, preset.prompt);
+      }
+    }
+
+    positionToolbar();
+  }
+
+  function getDisplayRect(sel) {
+    if (!sel || !canvas || !state.frame) return sel;
+    const box = canvas.getBoundingClientRect();
+    const { viewport } = state.frame;
+    if (!viewport.width || !viewport.height || !box.width || !box.height) return sel;
+    const sx = box.width / viewport.width;
+    const sy = box.height / viewport.height;
+    return {
+      x: box.left + sel.x * sx,
+      y: box.top + sel.y * sy,
+      w: sel.w * sx,
+      h: sel.h * sy
+    };
+  }
+
+  function syncSelectionFrame() {
+    if (!selectionBox) return;
+    const sel = state.selection;
+    if (!sel || sel.w < 2 || sel.h < 2) {
+      selectionBox.hidden = true;
+      return;
+    }
+    const disp = getDisplayRect(sel);
+    selectionBox.hidden = false;
+    selectionBox.style.left = `${disp.x}px`;
+    selectionBox.style.top = `${disp.y}px`;
+    selectionBox.style.width = `${disp.w}px`;
+    selectionBox.style.height = `${disp.h}px`;
+  }
+
+  function positionPopover(menuEl, anchorEl, toolbarY, toolbarHeight, vw, vh, gap) {
+    if (!menuEl || menuEl.hidden || !anchorEl) return;
+    const menuWidth = Math.min(310, Math.max(0, vw - 16));
+    menuEl.style.width = `${menuWidth}px`;
+    menuEl.style.maxHeight = 'none';
+    const naturalHeight = menuEl.scrollHeight;
+    const below = Math.max(0, vh - (toolbarY + toolbarHeight) - gap - 8);
+    const above = Math.max(0, toolbarY - gap - 8);
+    const openAbove = below < naturalHeight && above > below;
+    const available = openAbove ? above : below;
+    menuEl.style.maxHeight = `${Math.max(80, Math.floor(available))}px`;
+
+    const wrapBox = anchorEl.getBoundingClientRect();
+    const desiredLeft = Math.max(8, Math.min(wrapBox.right - menuWidth, vw - menuWidth - 8));
+    menuEl.style.left = `${desiredLeft - wrapBox.left}px`;
+    menuEl.style.right = 'auto';
+    if (openAbove) {
+      menuEl.style.top = 'auto';
+      menuEl.style.bottom = `calc(100% + ${gap}px)`;
+    } else {
+      menuEl.style.bottom = 'auto';
+      menuEl.style.top = `calc(100% + ${gap}px)`;
+    }
+  }
+
   function positionToolbar() {
     if (!toolbar || !state.selection) return;
-    const sel = state.selection;
-    const { width: vw, height: vh } = state.frame.viewport;
+    const sel = getDisplayRect(state.selection);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const gap = 10;
 
-    // The toolbar is visible by the time this runs; if it is not, skip rather
-    // than position it from a zero measurement.
     const box = toolbar.getBoundingClientRect();
-    const w = box.width || 380;
-    const h = box.height || 34;
+    const w = box.width || 420;
+    const h = box.height || 36;
 
-    const clampX = (x, width) => Math.max(0, Math.min(x, vw - width));
-    const fits = (x, y) => y >= 0 && y + h <= vh && x >= 0 && x + w <= vw;
+    const clampX = (x, width) => Math.max(8, Math.min(x, vw - width - 8));
+    const fits = (x, y) => y >= 8 && y + h <= vh - 8 && x >= 8 && x + w <= vw - 8;
 
-    let x = clampX(sel.x + sel.w - w, w);
-    let y = sel.y + sel.h + gap;                          // 1) below
+    const alignLeft = sel.w < w;
+    let x = clampX(alignLeft ? sel.x : sel.x + sel.w - w, w);
+    let y = sel.y + sel.h + gap;
     if (!fits(x, y)) {
-      y = sel.y - h - gap;                                // 2) above
-      if (!fits(x, y)) y = Math.min(sel.y + gap, vh - h); // 3) inside the top
+      y = sel.y - h - gap;
+      if (!fits(x, y)) y = Math.max(8, Math.min(sel.y + gap, vh - h - 8));
     }
     toolbar.style.left = `${x}px`;
-    toolbar.style.top = `${Math.max(0, y)}px`;
+    toolbar.style.top = `${Math.max(8, y)}px`;
 
-    if (!colorsPanel || colorsPanel.hidden) return;
+    positionPopover(targetMenu, targetButton?.parentElement, y, h, vw, vh, 8);
+    positionPopover(presetMenu, presetButton?.parentElement, y, h, vw, vh, 8);
 
-    // The panel is visible now, so its measured size is real.
-    const panelBox = colorsPanel.getBoundingClientRect();
-    const pw = panelBox.width || 360;
-    const ph = panelBox.height || 34;
-    const px = clampX(x, pw);
-    // Prefer directly under the toolbar; flip above it when there is no room.
-    let py = y + h + 6;
-    if (py + ph > vh) {
-      py = y - ph - 6;
-      if (py < 0) py = Math.max(0, vh - ph - 6);
+    let secondaryBottom = y + h;
+    if (colorsPanel && !colorsPanel.hidden) {
+      const panelBox = colorsPanel.getBoundingClientRect();
+      const pw = panelBox.width || 300;
+      const ph = panelBox.height || 34;
+      const px = clampX(x, pw);
+      let py = y + h + 6;
+      if (py + ph > vh - 8) {
+        py = y - ph - 6;
+        if (py < 8) py = Math.max(8, vh - ph - 8);
+      }
+      colorsPanel.style.left = `${px}px`;
+      colorsPanel.style.top = `${py}px`;
+      if (py >= y + h) secondaryBottom = py + ph;
     }
-    colorsPanel.style.left = `${px}px`;
-    colorsPanel.style.top = `${py}px`;
+
+    if (questionBox && !questionBox.hidden) {
+      const qBox = questionBox.getBoundingClientRect();
+      const qw = qBox.width || 400;
+      const qh = qBox.height || 48;
+      const qx = clampX(x, qw);
+      let qy = secondaryBottom + 6;
+      if (qy + qh > vh - 8) {
+        qy = y - qh - 6;
+        if (qy < 8) qy = Math.max(8, vh - qh - 8);
+      }
+      questionBox.style.left = `${qx}px`;
+      questionBox.style.top = `${qy}px`;
+    }
   }
 
   function refreshToolbar() {
@@ -480,23 +929,18 @@
       if (button) button.dataset.active = state.mode === mode ? '1' : '0';
     }
 
-    // The colour panel is a drill-down from a tool, not part of the base
-    // toolbar. It appears only once a drawing tool is active, matching
-    // Mouse4's set_draw_mode (`colors_widget.setVisible(mode is not None)`),
-    // and the size selector only for text.
     const toolActive = Boolean(state.mode) && !state.longCapture;
-    // Show it before measuring: a hidden element reports 0x0, so positioning it
-    // in the same pass as `hidden = false` would use a stale size.
     colorsPanel.hidden = !toolActive;
     const sizeSelect = colorsPanel.querySelector('select');
     if (sizeSelect) sizeSelect.style.display = state.mode === 'text' ? '' : 'none';
 
-    // During long capture Mouse4 disables every tool except finish/cancel.
-    // Set both directions, otherwise the buttons stay dead after a capture.
     for (const button of toolbar.querySelectorAll('button')) {
       if (!state.longCapture) { button.disabled = false; continue; }
       const kind = button.dataset.kind;
       button.disabled = !(kind === 'ok' || kind === 'cancel');
+    }
+    if (undoButton && !state.longCapture) {
+      undoButton.disabled = state.annotations.length === 0;
     }
     positionToolbar();
   }
@@ -511,8 +955,11 @@
     canvas.height = Math.round(viewport.height * dpr);
     canvas.style.width = `${viewport.width}px`;
     canvas.style.height = `${viewport.height}px`;
+    canvas.style.left = '0px';
+    canvas.style.top = '0px';
     ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state.frame.isTall) fitTallCanvas();
     draw();
   }
 
@@ -522,8 +969,6 @@
 
     ctx.clearRect(0, 0, viewport.width, viewport.height);
 
-    // Long capture shows the live page through the selection, so the frozen
-    // bitmap is not painted at all (Mouse4 does the same).
     if (!state.longCapture) {
       ctx.drawImage(bitmap, 0, 0, viewport.width, viewport.height);
     }
@@ -531,25 +976,22 @@
     const sel = state.selection;
     if (!sel) {
       if (!state.longCapture) {
-        ctx.fillStyle = MASK;
+        ctx.fillStyle = MASK_IDLE;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
+      syncSelectionFrame();
       return;
     }
 
     if (state.longCapture) {
-      // Dim outside, leave the selection transparent so scrolling is visible.
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, viewport.width, viewport.height);
       ctx.rect(sel.x, sel.y, sel.w, sel.h);
-      ctx.fillStyle = MASK;
+      ctx.fillStyle = MASK_ACTIVE;
       ctx.fill('evenodd');
       ctx.restore();
-
-      ctx.strokeStyle = ACCENT;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, sel.w - 1, sel.h - 1);
+      syncSelectionFrame();
       return;
     }
 
@@ -557,7 +999,7 @@
     ctx.beginPath();
     ctx.rect(0, 0, viewport.width, viewport.height);
     ctx.rect(sel.x, sel.y, sel.w, sel.h);
-    ctx.fillStyle = MASK;
+    ctx.fillStyle = MASK_ACTIVE;
     ctx.fill('evenodd');
     ctx.restore();
 
@@ -570,10 +1012,7 @@
     if (state.drafting) drawItem(state.drafting);
     ctx.restore();
 
-    ctx.strokeStyle = ACCENT;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, sel.w - 1, sel.h - 1);
-
+    syncSelectionFrame();
     drawSizeLabel(sel);
   }
 
@@ -615,16 +1054,14 @@
           ctx.fillRect(item.rect.x, item.rect.y, item.rect.w, item.rect.h);
         }
         break;
-      case 'text':
-        ctx.font = `bold ${item.size || DEFAULT_FONT_SIZE}px "Microsoft YaHei", sans-serif`;
-        // middle baseline, matching the editor's own vertical centring, so text
-        // does not jump when the editor is committed.
+      case 'text': {
+        const fontSize = item.size || DEFAULT_FONT_SIZE;
+        ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
         ctx.textBaseline = 'middle';
-        // Wrap using the same width the editor used. Without this the editor
-        // showed two lines and the committed text rendered as one long line.
         drawWrappedText(ctx, item.text, item.start.x, item.start.y,
-                        item.maxWidth, (item.size || DEFAULT_FONT_SIZE) * 1.3);
+                        item.maxWidth, fontSize * 1.3, fontSize);
         break;
+      }
     }
     ctx.restore();
   }
@@ -645,20 +1082,19 @@
   }
 
   function drawSizeLabel(sel) {
-    const text = `${Math.round(sel.w)} x ${Math.round(sel.h)}`;
+    const text = `${Math.round(sel.w)} × ${Math.round(sel.h)}`;
     ctx.save();
-    ctx.font = 'bold 11px -apple-system, "Segoe UI", sans-serif';
-    const pad = 10;
+    ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+    const pad = 8;
     const width = ctx.measureText(text).width + pad * 2;
     const height = 20;
-    let left = sel.x + (sel.w - width) / 2;
-    left = Math.max(4, Math.min(left, state.frame.viewport.width - width - 4));
-    const top = sel.y + 8;
-    ctx.fillStyle = 'rgba(0,0,0,0.67)';
+    const left = Math.max(4, Math.min(sel.x, state.frame.viewport.width - width - 4));
+    const top = sel.y >= height + 8 ? sel.y - height - 6 : sel.y + 8;
+    ctx.fillStyle = 'rgba(20, 20, 24, 0.84)';
     ctx.beginPath();
-    ctx.roundRect(left, top, width, height, height / 2);
+    ctx.roundRect(left, top, width, height, 6);
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#F4F4F5';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, left + pad, top + height / 2 + 0.5);
     ctx.restore();
@@ -697,14 +1133,15 @@
 
   /* ------------------------------------------------------------- text entry */
 
-  /**
-   * Open the inline text editor at a point.
-   *
-   * The editor owns its colour: it is copied from state.color when it opens and
-   * then updated by the swatches, and commitTextInput reads it back from the
-   * element. Previously the commit read `state.color` instead, so changing the
-   * colour mid-edit saved a different colour from the one on screen.
-   */
+  function logicalToClient(point) {
+    if (!canvas || !state.frame) return point;
+    const box = canvas.getBoundingClientRect();
+    const { viewport } = state.frame;
+    const sx = viewport.width ? box.width / viewport.width : 1;
+    const sy = viewport.height ? box.height / viewport.height : 1;
+    return { x: box.left + point.x * sx, y: box.top + point.y * sy };
+  }
+
   function startTextInput(point) {
     cancelTextInput();
     const input = document.createElement('textarea');
@@ -714,35 +1151,17 @@
     input.style.fontSize = `${state.fontSize}px`;
     applyInputColor(input, state.color);
 
-    /**
-     * Centre the editor on the click point.
-     *
-     * Canvas draws text with textBaseline 'middle', so the click point is the
-     * vertical centre of the glyphs. The editor has to agree, or the text jumps
-     * when it is committed. Horizontally the text is centred too, so the box
-     * grows outwards from the click instead of only to the right.
-     */
+    const screenPt = logicalToClient(point);
     const positionInput = element => {
       const width = element.offsetWidth || 24;
       const height = element.offsetHeight || state.fontSize * 1.3;
-      element.style.left = `${point.x - width / 2}px`;
-      element.style.top = `${point.y - height / 2}px`;
+      element.style.left = `${screenPt.x - width / 2}px`;
+      element.style.top = `${screenPt.y - height / 2}px`;
     };
 
-    /**
-     * Wrapping width for this annotation.
-     *
-     * Short text must stay on one line: growing the box and wrapping at an
-     * arbitrary point is what made the editor show two lines while the commit
-     * drew one. So the box grows with the text until it reaches the selection's
-     * right edge, and only then wraps. The width is stored on the annotation so
-     * the canvas wraps at exactly the same place.
-     */
     const wrapWidth = () => {
       const sel = state.selection;
       const viewport = state.frame?.viewport || { width: window.innerWidth };
-      // A very narrow selection would allow only a character or two per line,
-      // so it is widened to a usable minimum.
       const MIN_WRAP = 120;
       if (sel && sel.w > 0) {
         const fromAnchor = sel.x + sel.w - point.x;
@@ -754,16 +1173,12 @@
     const grow = () => {
       const maxWidth = wrapWidth();
       input.style.width = '0px';
-      // Grow with the content; wrap only once the wrap width is reached.
       const measured = measureTextWidth(input.value || ' ', state.fontSize) + 6;
-      // maxWidth is the total box width the canvas wraps at; subtract padding
-      // and the 1px frame so the rendered box does not exceed it.
       const inner = Math.max(24, maxWidth - 8);
       input.style.width = `${Math.max(24, Math.min(inner, measured))}px`;
       input.style.height = 'auto';
       input.style.height = `${input.scrollHeight}px`;
       positionInput(input);
-      // Remember the width so the commit wraps identically.
       input.dataset.maxWidth = String(maxWidth);
     };
 
@@ -771,30 +1186,23 @@
     input.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.key === 'Escape') { cancelTextInput(); return; }
-      // Enter commits, Shift+Enter adds a line: the same rule as Mouse4.
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         commitTextInput();
       }
     });
-    // Clicks inside the editor must not reach the canvas, which would commit
-    // the text and start a new selection instead.
     input.addEventListener('pointerdown', event => event.stopPropagation());
 
     root.append(input);
     textInput = input;
-    // Remember the click point: commitTextInput records the text position from
-    // it, not from the box's top-left corner, because the box is centred.
     input.dataset.originX = String(point.x);
     input.dataset.originY = String(point.y);
     grow();
     input.focus();
   }
 
-  /** Push a colour onto an open editor, so swatches update it live. */
   function applyInputColor(input, color) {
     input.style.color = color;
-    // The frame stays white (WeChat style); the text carries the colour.
     input.dataset.color = color;
   }
 
@@ -804,14 +1212,6 @@
     return probe.measureText(text || '').width;
   }
 
-  /**
-   * Break a string into lines that fit `maxWidth`.
-   *
-   * Chinese and other CJK text has no spaces, so it breaks per character;
-   * Latin text breaks at spaces where possible and falls back to characters for
-   * a single word longer than the line. This is the behaviour the editor
-   * produces natively, which is what the drawn result has to match.
-   */
   function wrapTextLines(text, maxWidth, size) {
     if (!maxWidth || maxWidth <= 0) return String(text).split('\n');
     const probe = document.createElement('canvas').getContext('2d');
@@ -824,7 +1224,6 @@
       for (const char of paragraph) {
         const candidate = current + char;
         if (current && probe.measureText(candidate).width > maxWidth) {
-          // Prefer breaking at the last space for Latin runs.
           const breakAt = current.lastIndexOf(' ');
           if (breakAt > 0 && /[A-Za-z0-9]/.test(char)) {
             lines.push(current.slice(0, breakAt));
@@ -842,14 +1241,13 @@
     return lines;
   }
 
-  /** Draw text with the same wrapping the editor showed. */
-  function drawWrappedText(context, text, x, y, maxWidth, lineHeight) {
-    const lines = wrapTextLines(text, maxWidth, state.fontSize);
+  /** Draw text using the annotation's own font size so later size changes never reflow old items. */
+  function drawWrappedText(context, text, x, y, maxWidth, lineHeight, fontSize = state.fontSize) {
+    const lines = wrapTextLines(text, maxWidth, fontSize);
     if (lines.length <= 1) {
       context.fillText(text, x, y);
       return;
     }
-    // Keep the block centred on the anchor, matching the single-line case.
     const top = y - ((lines.length - 1) * lineHeight) / 2;
     lines.forEach((line, index) => {
       context.fillText(line, x, top + index * lineHeight);
@@ -859,17 +1257,10 @@
   function commitTextInput() {
     if (!textInput) return;
     const value = textInput.value.trim();
-    // Use the original click point, not the box corner: the editor is centred
-    // on the point and canvas text is drawn from its centre.
     const left = Number(textInput.dataset.originX) || 0;
     const top = Number(textInput.dataset.originY) || 0;
-    // Read the colour from the element, not from state.color: the user may have
-    // changed it while typing, and the element is the source of truth for what
-    // was on screen.
     const color = textInput.dataset.color || state.color;
     const size = parseInt(textInput.style.fontSize, 10) || state.fontSize;
-    // Read the wrapping width before tearing the editor down, otherwise the
-    // dataset is gone by the time the annotation is built.
     const maxWidth = Number(textInput.dataset.maxWidth) || 0;
     cancelTextInput();
     if (!value) return;
@@ -879,10 +1270,9 @@
       start: { x: left, y: top },
       color,
       size,
-      // The editor recorded its wrapping width; the canvas must use the same
-      // one or the committed text reflows into a different shape.
       maxWidth
     });
+    refreshToolbar();
     draw();
   }
 
@@ -893,9 +1283,16 @@
 
   /* ---------------------------------------------------------------- events */
 
+  /** Map pointer coordinates back to image logical space (handles scaled tall long-captures). */
   function pointFrom(event) {
     const box = canvas.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    const viewport = state.frame?.viewport;
+    const scaleX = viewport?.width && box.width ? viewport.width / box.width : 1;
+    const scaleY = viewport?.height && box.height ? viewport.height / box.height : 1;
+    return {
+      x: (event.clientX - box.left) * scaleX,
+      y: (event.clientY - box.top) * scaleY
+    };
   }
 
   function normalizeRect(start, end) {
@@ -909,6 +1306,9 @@
 
   function onPointerDown(event) {
     if (state.busy) return;
+    hideTargetMenu();
+    hidePresetMenu();
+
     if (event.button === 2) {
       if (textInput) { cancelTextInput(); return; }
       if (state.mode) { setMode(null); return; }
@@ -918,7 +1318,7 @@
     if (event.button !== 0) return;
     const point = pointFrom(event);
 
-    if (state.longCapture) return; // selection is fixed during long capture
+    if (state.longCapture) return;
 
     if (state.selection && state.mode) {
       if (state.mode === 'text') {
@@ -938,9 +1338,6 @@
       return;
     }
 
-    // The text tool must work before a region exists too: the user picks T and
-    // clicks, and expects to type immediately. Requiring a selection first was
-    // the reason the first click appeared to do nothing.
     if (state.mode === 'text' && !state.selection) {
       if (textInput) commitTextInput();
       startTextInput(point);
@@ -967,6 +1364,8 @@
     }
 
     cancelTextInput();
+    toggleQuestionBox(false);
+    hideCaptureHint();
     state.selecting = true;
     state.anchor = point;
     state.selection = { x: point.x, y: point.y, w: 0, h: 0 };
@@ -978,10 +1377,6 @@
   function onPointerMove(event) {
     if (!canvas || state.busy) return;
     const point = pointFrom(event);
-
-    // Track the cursor at all times. The text tool opens its editor where the
-    // pointer last was, so the box appears under the mouse rather than at a
-    // fixed centre the user has to hunt for.
     state.lastPointer = point;
 
     if (state.drafting) {
@@ -1004,6 +1399,7 @@
       state.drafting = null;
       if (item.type === 'mosaic') item.pattern = buildMosaicPattern(item.rect);
       if (item.rect.w > 1 || item.rect.h > 1) state.annotations.push(item);
+      refreshToolbar();
       draw();
       return;
     }
@@ -1014,6 +1410,7 @@
       if (!sel || sel.w < MIN_SELECTION || sel.h < MIN_SELECTION) {
         state.selection = null;
         draw();
+        showCaptureHint();
         return;
       }
       draw();
@@ -1022,52 +1419,186 @@
     }
   }
 
+  /* ---------------------------------------------------------- target menu */
+
+  function targetLabelText(choice) {
+    const provider = choice?.provider === 'gemini' ? 'Gemini' : 'GPT';
+    if (choice?.kind === 'conversation' && choice.title) {
+      return `${provider} · ${choice.title}`;
+    }
+    return `${provider} · ${t('当日对话')}`;
+  }
+
+  function updateTargetButton() {
+    if (!sendMainButton || !targetLabel) return;
+    const label = targetLabelText(targetChoice);
+    targetLabel.textContent = label;
+    if (sendProviderDot) {
+      sendProviderDot.dataset.provider = targetChoice?.provider === 'gemini' ? 'gemini' : 'chatgpt';
+    }
+    const fullTip = `${t('发送给 AI')} → ${label}`;
+    sendMainButton.setAttribute('aria-label', fullTip);
+    sendMainButton.title = fullTip;
+  }
+
+  function hideTargetMenu() {
+    if (!targetMenu) return;
+    targetMenu.hidden = true;
+    targetButton?.setAttribute('aria-expanded', 'false');
+  }
+
+  function selectTarget(choice) {
+    targetChoice = { ...choice };
+    updateTargetButton();
+    hideTargetMenu();
+  }
+
+  function renderTargetMenu(options, notice = '') {
+    if (!targetMenu) return;
+    targetMenu.replaceChildren();
+    let group = '';
+    for (const option of options) {
+      const nextGroup = option.kind === 'daily'
+        ? '当日对话'
+        : (option.isOpen ? '已打开的对话' : '历史对话');
+      if (nextGroup !== group) {
+        if (group) {
+          const divider = document.createElement('div');
+          divider.className = 'st-menu-divider';
+          targetMenu.append(divider);
+        }
+        const heading = document.createElement('div');
+        heading.className = 'st-menu-heading';
+        heading.textContent = t(nextGroup);
+        targetMenu.append(heading);
+      }
+      group = nextGroup;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'st-menu-item st-target-option';
+      button.setAttribute('role', 'option');
+      button.dataset.selected = targetChoice?.provider === option.provider && targetChoice?.kind === option.kind &&
+        (option.kind === 'daily' || option.url === targetChoice.url) ? '1' : '0';
+
+      const badge = document.createElement('span');
+      badge.className = 'st-menu-badge';
+      badge.dataset.provider = option.provider === 'gemini' ? 'gemini' : 'chatgpt';
+      badge.textContent = option.provider === 'gemini' ? 'Gemini' : 'GPT';
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = option.kind === 'daily' ? t('当日对话') : option.title;
+
+      button.append(badge, labelSpan);
+      button.title = `${badge.textContent} · ${labelSpan.textContent}`;
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        selectTarget(option);
+      });
+      targetMenu.append(button);
+    }
+    if (notice) {
+      const empty = document.createElement('div');
+      empty.className = 'st-menu-empty';
+      empty.textContent = notice;
+      targetMenu.append(empty);
+    }
+    positionToolbar();
+  }
+
+  async function toggleTargetMenu() {
+    if (!targetMenu || !targetButton) return;
+    if (!targetMenu.hidden) {
+      hideTargetMenu();
+      return;
+    }
+    hidePresetMenu();
+    targetMenu.hidden = false;
+    targetButton.setAttribute('aria-expanded', 'true');
+    const request = ++targetRequest;
+    const daily = defaultProvider === 'gemini'
+      ? [
+          { provider: 'gemini', kind: 'daily', url: '', title: '' },
+          { provider: 'chatgpt', kind: 'daily', url: '', title: '' }
+        ]
+      : [
+          { provider: 'chatgpt', kind: 'daily', url: '', title: '' },
+          { provider: 'gemini', kind: 'daily', url: '', title: '' }
+        ];
+
+    // Phase 1: Instant zero-injection fetch of open AI tabs so the menu feels snappy.
+    let quickOpen = [];
+    try {
+      const quick = await chrome.runtime.sendMessage({ type: 'listQuickTargets' });
+      if (quick?.ok && Array.isArray(quick.openTargets)) {
+        quickOpen = quick.openTargets.map(item => ({
+          provider: item.provider === 'gemini' ? 'gemini' : 'chatgpt',
+          kind: 'conversation',
+          url: String(item.url || ''),
+          title: String(item.title || '').replace(/\s+/g, ' ').trim(),
+          isOpen: true
+        })).filter(item => item.url && item.title);
+      }
+    } catch {}
+    if (request !== targetRequest || !targetMenu) return;
+    renderTargetMenu([...daily, ...quickOpen], t('正在读取历史对话…'));
+
+    // Phase 2: Async hydration of sidebar history without blocking menu open.
+    let reply;
+    try {
+      reply = await chrome.runtime.sendMessage({ type: 'listChatTargets' });
+    } catch {
+      reply = { ok: false };
+    }
+    if (request !== targetRequest || !targetMenu) return;
+
+    const options = [...daily];
+    const seen = new Set();
+    for (const item of [...quickOpen, ...(reply?.items || [])]) {
+      const url = String(item.url || '');
+      const title = String(item.title || '').replace(/\s+/g, ' ').trim();
+      if (!url || !title || seen.has(url)) continue;
+      seen.add(url);
+      const provider = item.provider === 'gemini' ? 'gemini' : 'chatgpt';
+      options.push({ provider, kind: 'conversation', url, title, isOpen: item.isOpen === true });
+    }
+    renderTargetMenu(options, options.length === daily.length ? t('没有其他可用对话') : '');
+  }
+
+  /* ------------------------------------------------------------------ tools */
+
   function setMode(mode) {
     if (state.longCapture) return;
     state.mode = state.mode === mode ? null : mode;
     if (state.mode !== 'text') cancelTextInput();
     canvas.style.cursor = state.mode ? 'crosshair' : 'default';
-    // Keep the chosen swatch highlighted across tool switches.
     for (const swatch of colorsPanel.querySelectorAll('.st-swatch')) {
       swatch.dataset.active = swatch.dataset.color === state.color ? '1' : '0';
     }
     refreshToolbar();
     draw();
 
-    // Picking the text tool must be enough to start typing. Opening the editor
-    // here, at the middle of the selection (or the viewport when there is none),
-    // removes the extra click the user had to discover on their own. The editor
-    // can still be moved by clicking elsewhere while the tool is active.
     if (state.mode === 'text') openTextEditorAtDefaultPoint();
   }
 
-  /** Open the text editor at a sensible starting point for the text tool. */
   function openTextEditorAtDefaultPoint() {
     const sel = state.selection;
     const viewport = state.frame?.viewport || { width: window.innerWidth, height: window.innerHeight };
 
-    // Prefer where the mouse actually is: the user just clicked the T button, so
-    // the pointer is still near the spot they want to annotate. Fall back to the
-    // selection centre, then the viewport centre.
     let point = state.lastPointer
       ? { ...state.lastPointer }
       : sel
         ? { x: sel.x + sel.w / 2, y: sel.y + sel.h / 2 }
         : { x: viewport.width / 2, y: viewport.height / 2 };
 
-    // The pointer is usually over the toolbar when this runs, because that is
-    // what was just clicked. Drop the editor into the selection instead so it
-    // does not open on top of the buttons.
     if (sel && !pointInRect(point, sel)) {
       point = { x: sel.x + sel.w / 2, y: sel.y + sel.h / 2 };
     }
-    // Never let it open under the toolbar or the colour panel.
-    if (overlapsPanel(point)) {
+    if (overlapsPanel(logicalToClient(point))) {
       point = sel
         ? { x: sel.x + sel.w / 2, y: sel.y + sel.h / 2 }
         : { x: viewport.width / 2, y: viewport.height / 2 };
     }
-    // Keep the anchor inside the visible area so the box is not clipped.
     point.x = Math.max(8, Math.min(point.x, viewport.width - 8));
     point.y = Math.max(8, Math.min(point.y, viewport.height - 8));
 
@@ -1079,9 +1610,8 @@
            point.y >= rect.y && point.y <= rect.y + rect.h;
   }
 
-  /** True when a point falls on the toolbar or the colour panel. */
   function overlapsPanel(point) {
-    for (const panel of [toolbar, colorsPanel]) {
+    for (const panel of [toolbar, colorsPanel, questionBox]) {
       if (!panel || panel.hidden) continue;
       const box = panel.getBoundingClientRect();
       if (point.x >= box.left && point.x <= box.right &&
@@ -1092,6 +1622,7 @@
 
   function undo() {
     state.annotations.pop();
+    refreshToolbar();
     draw();
   }
 
@@ -1100,26 +1631,27 @@
   function renderResult() {
     const sel = state.selection;
     if (!sel) return null;
+    if (textInput) commitTextInput();
     const { bitmap } = state.frame;
-    const dpr = window.devicePixelRatio || 1;
+    const scaleX = bitmap.width / state.frame.viewport.width;
+    const scaleY = bitmap.height / state.frame.viewport.height;
 
     const out = document.createElement('canvas');
-    out.width = Math.max(1, Math.round(sel.w * dpr));
-    out.height = Math.max(1, Math.round(sel.h * dpr));
+    out.width = Math.max(1, Math.round(sel.w * scaleX));
+    out.height = Math.max(1, Math.round(sel.h * scaleY));
     const outCtx = out.getContext('2d');
 
     outCtx.drawImage(
       bitmap,
-      Math.round(sel.x * dpr), Math.round(sel.y * dpr),
-      Math.round(sel.w * dpr), Math.round(sel.h * dpr),
+      Math.round(sel.x * scaleX), Math.round(sel.y * scaleY),
+      Math.round(sel.w * scaleX), Math.round(sel.h * scaleY),
       0, 0, out.width, out.height
     );
 
-    // Replay annotations in the same space, shifted by the crop offset.
     const previous = ctx;
     ctx = outCtx;
     outCtx.save();
-    outCtx.setTransform(dpr, 0, 0, dpr, -sel.x * dpr, -sel.y * dpr);
+    outCtx.setTransform(scaleX, 0, 0, scaleY, -sel.x * scaleX, -sel.y * scaleY);
     for (const item of state.annotations) drawItem(item);
     outCtx.restore();
     ctx = previous;
@@ -1127,14 +1659,6 @@
     return out;
   }
 
-  /**
-   * Decode a data URL into an ImageBitmap.
-   *
-   * `fetch(dataUrl)` is the obvious route but it is a network-shaped API, and a
-   * page's Content-Security-Policy can block it — GitHub, for one, refuses
-   * `connect-src` to data: URLs. Decoding the base64 directly avoids CSP
-   * entirely and is what a content script should be doing here anyway.
-   */
   async function decodeDataUrl(dataUrl) {
     const comma = dataUrl.indexOf(',');
     if (comma < 0) throw Error('截图数据格式无效。');
@@ -1168,8 +1692,6 @@
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       } catch (error) {
-        // Clipboard writes need a user gesture and can be blocked; the
-        // download still succeeds, so this is not fatal.
         console.warn('ShotThink could not copy to clipboard', error);
       }
 
@@ -1194,16 +1716,24 @@
     state.busy = true;
     try {
       const dataUrl = result.toDataURL('image/png');
-      teardown();
+      const question = questionInput?.value.trim() || '';
       const reply = await chrome.runtime.sendMessage({
         type: 'enqueueCapture',
         dataUrl,
+        question,
+        presetId: state.selectedPreset?.id || '',
+        provider: targetChoice?.provider || defaultProvider,
+        targetKind: targetChoice?.kind || 'daily',
+        targetUrl: targetChoice?.kind === 'conversation' ? targetChoice.url : '',
+        targetTitle: targetChoice?.kind === 'conversation' ? targetChoice.title : '',
         name: `shotthink-${stamp()}.png`
       });
-      if (!reply?.ok) console.error('ShotThink send refused:', reply?.error);
+      if (!reply?.ok) throw Error(reply?.error || t('发送失败，请到设置页查看记录。'));
+      teardown();
     } catch (error) {
       console.error('ShotThink send failed', error);
       state.busy = false;
+      if (root) showToast(error.message);
     }
   }
 
@@ -1219,17 +1749,27 @@
     toast.hidden = false;
   }
 
+  function showCaptureHint() {
+    if (!captureHint) return;
+    captureHint.hidden = false;
+    captureHint.classList.remove('is-leaving');
+  }
+
+  function hideCaptureHint() {
+    if (!captureHint || captureHint.hidden) return;
+    const current = captureHint;
+    current.classList.add('is-leaving');
+    setTimeout(() => {
+      if (captureHint !== current) return;
+      current.hidden = true;
+      current.classList.remove('is-leaving');
+    }, 240);
+  }
+
   function hideToast() {
     if (toast) toast.hidden = true;
   }
 
-  /**
-   * Scroll-stitch the selection into one tall image.
-   *
-   * Mouse4 needs cv2 template matching here because a desktop program cannot
-   * read the real scroll offset. In a browser `window.scrollY` is exact, so the
-   * overlap is arithmetic and the whole matcher disappears.
-   */
   async function runLongCapture() {
     if (state.busy || state.longCapture) return;
     const sel = state.selection;
@@ -1238,6 +1778,9 @@
     state.busy = true;
     state.longCapture = true;
     cancelTextInput();
+    hideTargetMenu();
+    hidePresetMenu();
+    toggleQuestionBox(false);
     refreshToolbar();
     draw();
     showToast(t('页面正在滚动，请稍候。'));
@@ -1246,8 +1789,6 @@
       const reply = await chrome.runtime.sendMessage({
         type: 'captureLongPage',
         windowId: state.windowId,
-        // Pass the selection so sticky elements the user deliberately framed
-        // are kept, while page chrome outside it is hidden.
         selection: { x: sel.x, y: sel.y, w: sel.w, h: sel.h }
       });
       if (!reply?.ok) throw Error(reply?.error || '长截图失败。');
@@ -1255,7 +1796,6 @@
       const { slices, viewport } = reply;
       if (!slices?.length) throw Error('没有采集到任何内容。');
 
-      // Decode every slice, then composite by measured scroll offset.
       const bitmaps = [];
       for (const slice of slices) {
         bitmaps.push(await decodeDataUrl(slice.dataUrl));
@@ -1274,7 +1814,6 @@
 
       slices.forEach((slice, index) => {
         const bitmap = bitmaps[index];
-        // Source rectangle inside this slice, in bitmap pixels.
         const sourceX = Math.round(sel.x * bitmapScale);
         const sourceW = Math.round(sel.w * bitmapScale);
         const y = Math.round((slice.scrollY - slices[0].scrollY) * bitmapScale);
@@ -1286,13 +1825,12 @@
 
       hideToast();
 
-      // Replace the overlay content with the stitched result so the user can
-      // annotate it and then save or send exactly as with a normal capture.
       const stitchedBitmap = await createImageBitmap(stitched);
       state.frame = {
         bitmap: stitchedBitmap,
         viewport: { width: stitched.width / dpr, height: stitched.height / dpr, scrollHeight: stitched.height },
-        scale: dpr
+        scale: dpr,
+        isTall: true
       };
       state.longCapture = false;
       state.busy = false;
@@ -1301,9 +1839,6 @@
       state.mode = null;
 
       resizeCanvas();
-      // A tall stitched image cannot be shown at 1:1 in the viewport, so scale
-      // the canvas down to fit while keeping coordinates in image space.
-      fitTallCanvas();
       refreshToolbar();
       draw();
     } catch (error) {
@@ -1316,7 +1851,6 @@
     }
   }
 
-  /** Scale a very tall stitched result down so the whole image is visible. */
   function fitTallCanvas() {
     if (!canvas || !state.frame) return;
     const { viewport } = state.frame;
@@ -1338,8 +1872,6 @@
 
     let reply;
     try {
-      // One round trip fetches both the frame and the user's UI preferences:
-      // the overlay runs in the page context and cannot read storage itself.
       reply = await chrome.runtime.sendMessage({ type: 'captureFrame', windowId });
     } catch (error) {
       console.error('ShotThink could not capture the frame', error);
@@ -1352,44 +1884,62 @@
       return;
     }
 
-    // Apply stored preferences before anything is built, so the first paint is
-    // already correct instead of resizing after the user sees it.
-    if (reply.prefs?.language) {
-      if (typeof globalThis.shotThinkSetLanguage === 'function') {
-        globalThis.shotThinkSetLanguage(reply.prefs.language);
-      }
+    if (reply.prefs?.language && typeof globalThis.shotThinkSetLanguage === 'function') {
+      globalThis.shotThinkSetLanguage(reply.prefs.language);
     }
     const requested = Number(reply.prefs?.toolbarScale);
     state.toolbarScale = Number.isFinite(requested) && requested >= 16 && requested <= 44
       ? requested
       : DEFAULT_BUTTON_PX;
 
-    // Restore the last annotation colour and size, falling back to the defaults.
     if (reply.prefs?.annotateColor) state.color = reply.prefs.annotateColor;
     const savedSize = Number(reply.prefs?.annotateFontSize);
     if (FONT_SIZES.includes(savedSize)) state.fontSize = savedSize;
+    defaultProvider = reply.prefs?.defaultProvider === 'gemini' ? 'gemini' : 'chatgpt';
+    state.presets = Array.isArray(reply.prefs?.presets) ? reply.prefs.presets : [];
+    state.selectedPreset = null;
+
+    if (reply.prefs?.lastTarget && reply.prefs.lastTarget.provider) {
+      targetChoice = {
+        provider: reply.prefs.lastTarget.provider === 'gemini' ? 'gemini' : 'chatgpt',
+        kind: reply.prefs.lastTarget.kind === 'conversation' && reply.prefs.lastTarget.url ? 'conversation' : 'daily',
+        url: reply.prefs.lastTarget.url || '',
+        title: reply.prefs.lastTarget.title || ''
+      };
+    } else {
+      targetChoice = { provider: defaultProvider, kind: 'daily', url: '', title: '' };
+    }
 
     const bitmap = await decodeDataUrl(reply.dataUrl);
     const scale = reply.viewport.width ? bitmap.width / reply.viewport.width : 1;
 
-    state.frame = { bitmap, dataUrl: reply.dataUrl, viewport: reply.viewport, scale };
+    state.frame = { bitmap, dataUrl: reply.dataUrl, viewport: reply.viewport, scale, isTall: false };
 
     buildDom();
     buildToolbar();
     resizeCanvas();
 
+    captureHint = document.createElement('div');
+    captureHint.className = 'st-capture-hint';
+    captureHint.setAttribute('role', 'status');
+    const hintIcon = document.createElement('span');
+    hintIcon.innerHTML = SVG.capture;
+    hintIcon.setAttribute('aria-hidden', 'true');
+    const hintLabel = document.createElement('span');
+    hintLabel.textContent = t('选择截图区域');
+    const hintSub = document.createElement('span');
+    hintSub.className = 'st-hint-sub';
+    hintSub.textContent = 'ESC';
+    captureHint.append(hintIcon, hintLabel, hintSub);
+    root.append(captureHint);
+
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('contextmenu', event => event.preventDefault());
-    window.addEventListener('resize', resizeCanvas, { passive: true });
-
-    // Escape cancels, matching Mouse4.
-    window.addEventListener('keydown', event => {
-      if (event.key !== 'Escape') return;
-      if (textInput) { cancelTextInput(); return; }
-      teardown();
-    }, { capture: true });
+    window.addEventListener('resize', onWindowResize, { passive: true });
+    window.addEventListener('keydown', onWindowKeyDown, { capture: true });
+    showCaptureHint();
   }
 
   globalThis.shotThinkOverlay = { open, teardown };

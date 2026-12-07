@@ -1,8 +1,8 @@
 /* ShotThink shared preferences for extension pages: language and theme.
  *
- * Both pages need identical behaviour here, so it lives in one file. Language
- * defaults to the browser language (i18n.js already resolved that) and is only
- * overridden when the user has explicitly chosen one.
+ * Both pages need identical behaviour here, so it lives in one file. Extension
+ * pages and capture pages default to the browser language. An explicit choice
+ * overrides that default.
  */
 
 (function () {

@@ -1,467 +1,468 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShotThink：网页截图问 ChatGPT | Free Chrome extension</title>
-<meta name="description" content="Capture a webpage region, annotate screenshots, and send them to your own ChatGPT conversation. Supports long screenshots and selected-text right-click sending. No API key.">
-<link rel="canonical" href="https://johnwish1590.github.io/ShotThink/">
-<link rel="icon" href="icons/icon32.png">
-<link rel="apple-touch-icon" href="icons/icon128.png">
-<meta property="og:type" content="website">
-<meta property="og:title" content="ShotThink: Web Screenshot to ChatGPT">
-<meta property="og:description" content="Capture a webpage region, annotate it, and send it to your own ChatGPT conversation. Supports long screenshots and selected-text sending.">
-<meta property="og:url" content="https://johnwish1590.github.io/ShotThink/">
-<meta property="og:image" content="https://johnwish1590.github.io/ShotThink/screenshots/06-overlay-annotated.png">
-<meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "ShotThink: Web Screenshot to ChatGPT",
-  "applicationCategory": "BrowserApplication",
-  "operatingSystem": "Chrome, Edge, Brave, any Chromium browser",
-  "description": "Capture a webpage region, annotate screenshots, and send them to your own ChatGPT conversation. Supports long screenshots and selected-text right-click sending. No API key.",
-  "url": "https://johnwish1590.github.io/ShotThink/",
-  "downloadUrl": "https://github.com/JohnWish1590/ShotThink/releases/download/v1.2.0/ShotThink-1.2.0.zip",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "license": "https://github.com/JohnWish1590/ShotThink/blob/main/LICENSE",
-  "softwareVersion": "1.2.0"
-}
-</script>
-<style>
-  :root {
-    --bg: #0f0f11;
-    --surface: #17171a;
-    --surface-2: #1e1e22;
-    --line: rgba(255,255,255,.10);
-    --line-strong: rgba(255,255,255,.16);
-    --text: #ececf0;
-    --muted: #9a9aa4;
-    --accent: #2997ff;
-    --accent-soft: rgba(41,151,255,.14);
-    --ok: #68dc8c;
-    --radius: 16px;
-    --max: 1080px;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 16px/1.65 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
-
-  /* header */
-  header.site {
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: blur(14px);
-    background: rgba(15,15,17,.82);
-    border-bottom: 1px solid var(--line);
-  }
-  header.site .wrap {
-    display: flex; align-items: center; gap: 12px;
-    height: 64px;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; font-size: 16px; }
-  .brand img { width: 28px; height: 28px; border-radius: 7px; }
-  .brand:hover { text-decoration: none; }
-  nav.links { margin-left: auto; display: flex; align-items: center; gap: 22px; }
-  nav.links a { color: var(--muted); font-size: 14px; }
-  nav.links a:hover { color: var(--text); text-decoration: none; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 9px 18px; border-radius: 10px;
-    background: var(--accent); color: #04121f;
-    font-weight: 650; font-size: 14px;
-    border: 1px solid var(--accent);
-    transition: filter .15s;
-  }
-  .btn:hover { filter: brightness(1.1); text-decoration: none; }
-  .btn.ghost {
-    background: transparent; color: var(--text);
-    border-color: var(--line-strong);
-  }
-  .btn.ghost:hover { background: var(--surface-2); }
-  .lang-toggle {
-    color: var(--muted); font-size: 14px; padding: 6px 10px;
-    border-radius: 8px; border: 1px solid var(--line);
-    min-width: 44px; text-align: center;
-  }
-  .lang-toggle:hover { color: var(--text); border-color: var(--line-strong); text-decoration: none; }
-
-  /* hero */
-  .hero { padding: 72px 0 40px; }
-  .hero h1 {
-    margin: 0 0 16px;
-    font-size: clamp(34px, 5vw, 56px);
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-    font-weight: 700;
-  }
-  .hero h1 em { font-style: normal; color: var(--accent); }
-  .hero p.lead {
-    margin: 0 0 28px;
-    font-size: clamp(16px, 2vw, 19px);
-    color: var(--muted);
-    max-width: 620px;
-  }
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-  .hero-note { color: var(--muted); font-size: 13px; }
-  .hero-note strong { color: var(--ok); font-weight: 600; }
-
-  .shot {
-    margin: 40px 0 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    overflow: hidden;
-    background: var(--surface);
-  }
-  .shot img { display: block; width: 100%; height: auto; }
-
-  /* sections */
-  section { padding: 64px 0; border-top: 1px solid var(--line); }
-  section h2 {
-    margin: 0 0 8px;
-    font-size: clamp(24px, 3vw, 32px);
-    letter-spacing: -0.01em;
-    font-weight: 680;
-  }
-  section p.sub { margin: 0 0 32px; color: var(--muted); max-width: 640px; }
-
-  .grid { display: grid; gap: 16px; }
-  .grid.two { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-  .grid.three { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 22px 22px 24px;
-  }
-  .card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
-  .card .icon { font-size: 20px; margin-bottom: 10px; display: block; }
-
-  /* free banner */
-  .free {
-    background: linear-gradient(160deg, var(--accent-soft), transparent 70%);
-    border: 1px solid rgba(41,151,255,.28);
-    border-radius: var(--radius);
-    padding: 30px 32px;
-  }
-  .free h2 { margin-bottom: 10px; }
-  .free p { color: var(--muted); margin: 0 0 10px; }
-  .free p:last-child { margin-bottom: 0; }
-  .free strong { color: var(--text); }
-
-  /* steps */
-  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  ol.steps li {
-    counter-increment: step;
-    position: relative;
-    padding: 0 0 22px 52px;
-    color: var(--muted);
-  }
-  ol.steps li::before {
-    content: counter(step);
-    position: absolute; left: 0; top: 0;
-    width: 32px; height: 32px; border-radius: 50%;
-    display: grid; place-items: center;
-    background: var(--accent-soft); color: var(--accent);
-    font-weight: 650; font-size: 14px;
-  }
-  ol.steps li:last-child { padding-bottom: 0; }
-  ol.steps li strong { color: var(--text); display: block; margin-bottom: 2px; }
-
-  code, kbd {
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    padding: 1px 6px;
-    font-family: ui-monospace, "SF Mono", Consolas, monospace;
-    font-size: .88em;
-    color: var(--text);
-  }
-
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  td:first-child { white-space: nowrap; color: var(--text); }
-  td:last-child { color: var(--muted); }
-  tr:last-child td { border-bottom: none; }
-
-  .warn {
-    border-left: 3px solid var(--ok);
-    padding: 4px 0 4px 18px;
-    color: var(--muted);
-    margin: 0 0 18px;
-  }
-  .warn:last-child { margin-bottom: 0; }
-  .warn strong { color: var(--text); }
-
-  footer.site {
-    border-top: 1px solid var(--line);
-    padding: 34px 0 48px;
-    color: var(--muted);
-    font-size: 13px;
-  }
-  footer.site .wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-  footer.site .right { margin-left: auto; display: flex; gap: 18px; }
-
-  @media (max-width: 720px) {
-    nav.links a:not(.btn) { display: none; }
-    .hero { padding: 44px 0 28px; }
-    section { padding: 44px 0; }
-  }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShotThink: Capture any page, ask your AI in fast mode</title>
+  <meta
+    name="description"
+    content="Free Chrome extension for region capture, annotation, prompt presets, and one-click delivery to your signed-in ChatGPT or Gemini fast-mode chat. Zero API keys."
+  />
+  <link rel="canonical" href="https://johnwish1590.github.io/ShotThink/" />
+  <link rel="icon" href="icons/icon32.png" />
+  <link rel="apple-touch-icon" href="icons/icon128.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ShotThink: Capture any page, ask your AI in fast mode" />
+  <meta
+    property="og:description"
+    content="Capture a browser region or selected text, apply a quick prompt preset, and send directly to your own signed-in ChatGPT or Gemini conversation."
+  />
+  <meta property="og:url" content="https://johnwish1590.github.io/ShotThink/" />
+  <meta property="og:image" content="https://johnwish1590.github.io/ShotThink/demo-en.gif" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "ShotThink",
+      "applicationCategory": "BrowserApplication",
+      "operatingSystem": "Chrome, Edge, Brave, Chromium",
+      "description": "Free Chrome extension that captures and annotates browser content or selected text, applies quick prompt presets, and sends directly to signed-in ChatGPT or Gemini conversations in fast mode.",
+      "url": "https://johnwish1590.github.io/ShotThink/",
+      "downloadUrl": "https://chromewebstore.google.com/detail/jhfgnoghmgkedofkebeldlholnigmloj",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://github.com/JohnWish1590/ShotThink/blob/main/LICENSE",
+      "softwareVersion": "2.0.4"
+    }
+  </script>
 </head>
 <body>
+  <header class="site-header" id="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="ShotThink home">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#121A2B" stroke="#F59E0B" stroke-width="1.5" />
+          <path d="M8 12V8H12M20 8H24V12M24 20V24H20M12 24H8V20" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" />
+          <circle cx="16" cy="16" r="3" fill="#38BDF8" />
+        </svg>
+        <span>ShotThink</span>
+      </a>
 
-<header class="site">
-  <div class="wrap">
-    <a class="brand" href="#top">
-      <img src="icons/icon48.png" alt="">
-      <span>ShotThink</span>
-    </a>
-    <nav class="links">
-      <a href="#features" data-i18n="nav.features">Features</a>
-      <a href="#install" data-i18n="nav.install">Install</a>
-      <a href="#safety" data-i18n="nav.safety">Safety</a>
-      <a href="#faq" data-i18n="nav.faq">FAQ</a>
-      <a href="#" id="lang-toggle" class="lang-toggle" aria-label="切换到中文">中文</a>
-      <a class="btn" href="https://github.com/JohnWish1590/ShotThink/releases/download/v1.2.0/ShotThink-1.2.0.zip" data-i18n="nav.download">Download</a>
-    </nav>
-  </div>
-</header>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#workflow" data-i18n="nav.workflow">Workflow</a>
+        <a href="#presets" data-i18n="nav.presets">Presets</a>
+        <a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a>
+        <a href="#safety" data-i18n="nav.safety">Safety</a>
+        <a href="#install" data-i18n="nav.install">Install</a>
+      </nav>
 
-<main id="top">
-
-  <div class="wrap hero">
-    <h1 data-i18n="hero.h1">Capture. Annotate. <em>Ask.</em></h1>
-    <p class="lead" data-i18n="hero.lead">
-      A Chrome extension that sends a browser screenshot straight into your own
-      ChatGPT conversation. Capture a region, mark it up, and it lands in a dated
-      chat with your standing instructions attached.
-    </p>
-    <div class="hero-actions">
-      <a class="btn" href="https://github.com/JohnWish1590/ShotThink/releases/download/v1.2.0/ShotThink-1.2.0.zip" data-i18n="hero.cta">Download for Chrome</a>
-      <a class="btn ghost" href="https://github.com/JohnWish1590/ShotThink" data-i18n="hero.source">View source</a>
+      <div class="header-controls">
+        <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Switch language">中文</button>
+        <a
+          class="nav-cta"
+          href="https://chromewebstore.google.com/detail/jhfgnoghmgkedofkebeldlholnigmloj"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-i18n="nav.installCta"
+        >Add to Chrome</a>
+      </div>
     </div>
-    <p class="hero-note" data-i18n="hero.note">
-      <strong>Free.</strong> No API key, no subscription, no per-request billing. MIT licensed.
-    </p>
+  </header>
 
-    <div class="shot">
-      <img id="demo-gif" src="demo-en.gif" alt="Selecting a region, annotating it with a rectangle and arrow, and sending it to ChatGPT" width="1080">
-    </div>
-  </div>
-
-  <section id="free">
-    <div class="wrap">
-      <div class="free">
-        <h2 data-i18n="free.h2">Why it costs nothing</h2>
-        <p data-i18n="free.p1">
-          ShotThink does not call the OpenAI API. It drives the ChatGPT page you are
-          already signed in to: it picks the file input, writes your instructions into
-          the editor, and clicks send.
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <h1 data-i18n="hero.h1">Capture any page, ask your AI in fast mode.</h1>
+        <p class="hero-lead" data-i18n="hero.lead">
+          Annotate a browser region or right-click selected text, apply a quick prompt preset, and send straight to your signed-in ChatGPT or Gemini chat with zero API keys.
         </p>
-        <p data-i18n="free.p2">
-          So it spends <strong>whatever your existing subscription already covers</strong>,
-          instead of billing you per token. There is no key to obtain and nothing to top up.
+
+        <div class="hero-action">
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/jhfgnoghmgkedofkebeldlholnigmloj"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="hero.cta"
+          >Add to Chrome</a>
+          <p class="hero-note" data-i18n="hero.note">Free and MIT licensed for Chrome, Edge, and Brave. Version 2.0.4.</p>
+        </div>
+
+        <div class="stage-shell">
+          <div class="stage-chrome">
+            <div class="chrome-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="stage-title" data-i18n="stage.caption">ShotThink 2.0 workflow: capture, annotate, route in fast mode</div>
+            <div class="segmented" role="tablist" aria-label="Stage display mode">
+              <button type="button" role="tab" id="tab-gif" aria-selected="true" data-i18n="stage.tabGif">Animated workflow</button>
+              <button type="button" role="tab" id="tab-sim" aria-selected="false" data-i18n="stage.tabSim">Interactive preview</button>
+            </div>
+          </div>
+
+          <div class="stage-viewport">
+            <div class="stage-gif-wrap" id="panel-gif" role="tabpanel" aria-labelledby="tab-gif">
+              <img
+                id="demo-gif"
+                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                alt="ShotThink workflow animation showing region capture, annotation, prompt preset selection, and direct fast-mode delivery to ChatGPT and Gemini"
+                width="960"
+                height="520"
+              />
+            </div>
+
+            <div class="stage-interactive" id="panel-sim" role="tabpanel" aria-labelledby="tab-sim" hidden>
+              <div class="sim-canvas">
+                <div class="sim-crop">
+                  <p class="sim-crop-title" data-i18n="sim.chartTitle">Q4 Revenue &amp; Margin Summary ($4.8B, +38%)</p>
+                  <div class="sim-bars" aria-hidden="true">
+                    <div class="sim-bar" style="height: 36%"></div>
+                    <div class="sim-bar" style="height: 54%"></div>
+                    <div class="sim-bar" style="height: 72%"></div>
+                    <div class="sim-bar peak" style="height: 96%"></div>
+                  </div>
+                </div>
+                <div class="sim-toolbar">
+                  <span class="sim-toolbar-label" id="sim-toolbar-preset">Preset: Extract key data</span>
+                  <span class="sim-toolbar-cta" id="sim-toolbar-target">ChatGPT · Daily ▾</span>
+                </div>
+              </div>
+
+              <div class="sim-controls">
+                <div>
+                  <p class="sim-group-label" data-i18n="sim.providerLabel">Target AI conversation</p>
+                  <div class="segmented" role="radiogroup" aria-label="Target AI provider">
+                    <button type="button" role="radio" aria-checked="true" aria-selected="true" data-sim-provider="chatgpt">ChatGPT · Instant</button>
+                    <button type="button" role="radio" aria-checked="false" aria-selected="false" data-sim-provider="gemini">Gemini · Fast</button>
+                  </div>
+                </div>
+
+                <div>
+                  <p class="sim-group-label" data-i18n="sim.presetLabel">Quick prompt preset</p>
+                  <div class="segmented" role="radiogroup" aria-label="Stage preset selector">
+                    <button type="button" role="radio" aria-checked="true" aria-selected="true" data-sim-preset="data" data-i18n="preset.data.short">Key data</button>
+                    <button type="button" role="radio" aria-checked="false" aria-selected="false" data-sim-preset="explain" data-i18n="preset.explain.short">Explain</button>
+                    <button type="button" role="radio" aria-checked="false" aria-selected="false" data-sim-preset="gaps" data-i18n="preset.gaps.short">Find gaps</button>
+                  </div>
+                </div>
+
+                <div class="sim-output">
+                  <p class="sim-output-meta" id="sim-route-meta">Auto-switches to Chat + Instant, reuses same-window tab, archives under 2026-12-07.</p>
+                  <p class="sim-output-text" id="sim-route-prompt">Extract the core figures, YoY deltas, and key conclusions in a concise table, flagging missing baselines.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-tinted" id="workflow">
+      <div class="wrap asymmetric-grid">
+        <div class="prose-stack">
+          <h2 data-i18n="workflow.h2">Zero API keys, straight into your signed-in tabs</h2>
+          <p data-i18n="workflow.p1">
+            ShotThink never proxies your screenshots through an external server and never asks for an API key. It drives the official ChatGPT or Gemini web tab you are already signed in to.
+          </p>
+          <p data-i18n="workflow.p2">
+            Every send uses <strong>whatever your existing account already includes</strong>, switches out of slow deep-thinking or work modes automatically, and reuses the open tab in your current window instead of spawning tab clutter.
+          </p>
+        </div>
+
+        <div class="provider-list">
+          <div class="provider-row">
+            <div>
+              <h3 class="provider-name">ChatGPT</h3>
+              <p class="provider-mode" data-i18n="workflow.gptMode">Chat + Instant enforced</p>
+            </div>
+            <p class="provider-desc" data-i18n="workflow.gptDesc">
+              Switches back to Chat and Instant mode before sending, attaches screenshots or selected text with your preset, and automatically names each day's chat YYYY-MM-DD.
+            </p>
+          </div>
+          <div class="provider-row">
+            <div>
+              <h3 class="provider-name">Gemini</h3>
+              <p class="provider-mode" data-i18n="workflow.gemMode">Fast mode enforced</p>
+            </div>
+            <p class="provider-desc" data-i18n="workflow.gemDesc">
+              Clears active Canvas or Deep Research tools, switches back to fast replies, waits for the first answer to settle, and keeps a separate daily dated conversation alongside ChatGPT.
+            </p>
+          </div>
+          <div class="provider-row">
+            <div>
+              <h3 class="provider-name" data-i18n="workflow.reuseName">Same-window tab reuse</h3>
+              <p class="provider-mode" data-i18n="workflow.reuseMode">Deduplicated daily targets</p>
+            </div>
+            <p class="provider-desc" data-i18n="workflow.reuseDesc">
+              Reuses your existing daily conversation or blank home tab in the same window, and deduplicates today's open daily tabs so menus stay clean.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="presets">
+      <div class="wrap">
+        <div class="workbench-header">
+          <div>
+            <h2 data-i18n="presets.h2">Prompt presets and instant keyboard flow</h2>
+            <p class="section-intro" data-i18n="presets.intro">
+              Stop retyping the same instructions on every chart or paragraph. Pick a preset in the capture toolbar or right-click menu, or customize your own templates in Settings.
+            </p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Prompt preset examples">
+            <button type="button" role="tab" aria-selected="true" data-preset-tab="explain" data-i18n="preset.explain.name">Explain key points</button>
+            <button type="button" role="tab" aria-selected="false" data-preset-tab="data" data-i18n="preset.data.name">Extract data</button>
+            <button type="button" role="tab" aria-selected="false" data-preset-tab="translate" data-i18n="preset.translate.name">Translate &amp; summarize</button>
+            <button type="button" role="tab" aria-selected="false" data-preset-tab="gaps" data-i18n="preset.gaps.name">Find gaps</button>
+          </div>
+        </div>
+
+        <div class="workbench-grid">
+          <div class="preset-preview" role="tabpanel">
+            <h3 id="preset-panel-title">Explain key points</h3>
+            <p class="preset-prompt-body" id="preset-panel-body">
+              Summarize the core claim in plain language first, separate verified facts from assumptions, and highlight the practical takeaway.
+            </p>
+            <p class="preset-behavior" id="preset-panel-note">
+              Available in both the floating capture toolbar and the live-synced browser right-click menu.
+            </p>
+          </div>
+
+          <div class="shortcut-list">
+            <div class="shortcut-row">
+              <div>
+                <div class="shortcut-action" data-i18n="keys.captureTitle">Capture visible region</div>
+                <p class="shortcut-note" data-i18n="keys.captureNote">Opens the Shadow DOM overlay and annotation bar</p>
+              </div>
+              <span class="key-combo"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></span>
+            </div>
+            <div class="shortcut-row">
+              <div>
+                <div class="shortcut-action" data-i18n="keys.activeTitle">Send selection to latest AI tab</div>
+                <p class="shortcut-note" data-i18n="keys.activeNote">Routes selected text to your most recently used AI chat</p>
+              </div>
+              <span class="key-combo"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>1</kbd></span>
+            </div>
+            <div class="shortcut-row">
+              <div>
+                <div class="shortcut-action" data-i18n="keys.repeatTitle">Repeat last target and preset</div>
+                <p class="shortcut-note" data-i18n="keys.repeatNote">Replays your last AI destination and prompt template</p>
+              </div>
+              <span class="key-combo"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>2</kbd></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-tinted" id="capabilities">
+      <div class="wrap">
+        <h2 data-i18n="cap.h2">Built for precision capture and everyday speed</h2>
+        <p class="section-intro" data-i18n="cap.intro">
+          Every capture control stays out of the page's CSS, respects high-DPI scaling, and keeps your conversation history organized by date.
         </p>
-        <p data-i18n="free.p3">
-          The trade-off is that delivery depends on ChatGPT's page structure and on a
-          background tab staying open. Every guard in the tool exists because of that.
+
+        <div class="feature-index">
+          <div class="feature-item">
+            <h3 data-i18n="cap.f1h">Shadow DOM isolated capture</h3>
+            <p data-i18n="cap.f1p">Animated marching-ants selection rendered inside a Shadow DOM host so aggressive site stylesheets never warp the toolbar or handles, accurate at 125% and 150% scaling.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="cap.f2h">Six annotation tools with live-wrap text</h3>
+            <p data-i18n="cap.f2p">Rectangle, ellipse, arrow, pen, mosaic, and WYSIWYG text that opens at your cursor, wraps cleanly at the crop edge, and remembers your color and size.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="cap.f3h">Sticky-header-free long capture</h3>
+            <p data-i18n="cap.f3p">Scrolls and stitches full pages by exact scroll position while temporarily hiding sticky headers, preserving accurate annotation coordinates even on scaled previews.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="cap.f4h">Split-button target switcher</h3>
+            <p data-i18n="cap.f4p">Click the amber primary button to send immediately to your default destination, or open its dropdown to pick any open ChatGPT or Gemini conversation.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="cap.f5h">One dated conversation per day</h3>
+            <p data-i18n="cap.f5p">Groups the day's captures and text snippets into a numbered YYYY-MM-DD thread per provider, automatically verifying the title after the first AI reply completes.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="cap.f6h">Four-section settings and diagnostics</h3>
+            <p data-i18n="cap.f6p">Manage shortcuts, prompt presets, AI fast-mode preferences, IndexedDB image storage, and 200-entry naming logs from one clean sidebar settings hub.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="safety">
+      <div class="wrap">
+        <h2 data-i18n="safety.h2">Delivery guards that never guess</h2>
+        <p class="section-intro" data-i18n="safety.intro">
+          Automating live web apps requires strict safety rules. ShotThink treats uncertain outcomes conservatively so your chats stay clean.
+        </p>
+
+        <div class="guard-list">
+          <div class="guard-item">
+            <h3 data-i18n="safety.g1h">Uncertain sends never auto-retry</h3>
+            <p data-i18n="safety.g1p">If a page changes mid-send and receipt cannot be confirmed, the job is marked for your review rather than posting duplicate screenshots into your chat.</p>
+          </div>
+          <div class="guard-item">
+            <h3 data-i18n="safety.g2h">Existing drafts stay untouched</h3>
+            <p data-i18n="safety.g2p">Before writing a prompt or pasting an image, ShotThink checks the composer. If you already typed a draft, it pauses cleanly and tells you.</p>
+          </div>
+          <div class="guard-item">
+            <h3 data-i18n="safety.g3h">Active AI replies are never interrupted</h3>
+            <p data-i18n="safety.g3p">When ChatGPT or Gemini is still streaming a response, the local queue waits until generation completes before submitting the next item or renaming.</p>
+          </div>
+          <div class="guard-item">
+            <h3 data-i18n="safety.g4h">Clear feedback on restricted pages</h3>
+            <p data-i18n="safety.g4p">Chrome internal pages, Web Store listings, and extension tabs are detected before injection so errors surface clearly on the toolbar badge instead of failing silently.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-tinted" id="permissions">
+      <div class="wrap">
+        <h2 data-i18n="perm.h2">Minimal, transparent permissions</h2>
+        <p class="section-intro" data-i18n="perm.intro">
+          No broad all-sites permission, no debugger attachment, no cookie reads, and no remote backend.
+        </p>
+
+        <div class="table-wrap">
+          <table class="perm-table">
+            <thead>
+              <tr>
+                <th data-i18n="perm.th1">Permission</th>
+                <th data-i18n="perm.th2">Exact purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>activeTab</td>
+                <td data-i18n="perm.r1">Access only the tab you explicitly capture via click, context menu, or shortcut. Never standing access across browsing.</td>
+              </tr>
+              <tr>
+                <td>scripting</td>
+                <td data-i18n="perm.r2">Inject the capture overlay on the active tab and insert your prompt or image inside ChatGPT or Gemini.</td>
+              </tr>
+              <tr>
+                <td>storage</td>
+                <td data-i18n="perm.r3">Store your prompt presets, daily conversation map, settings, and queue state locally; screenshots live in local IndexedDB.</td>
+              </tr>
+              <tr>
+                <td>contextMenus</td>
+                <td data-i18n="perm.r4">Provide live-synced right-click menus for page capture and sending selected text with presets.</td>
+              </tr>
+              <tr>
+                <td>alarms</td>
+                <td data-i18n="perm.r5">Reconcile interrupted queue jobs cleanly without duplicate delivery.</td>
+              </tr>
+              <tr>
+                <td>chatgpt.com &amp; gemini.google.com</td>
+                <td data-i18n="perm.r6">Reuse your signed-in ChatGPT or Gemini tab, enforce fast mode, submit your content, and apply daily date titles.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="privacy-link-line" data-i18n="perm.privacy">
+          All processing happens inside your browser. Screenshots go directly from your tab to your signed-in ChatGPT or Gemini page and nowhere else.
         </p>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="features">
-    <div class="wrap">
-      <h2 data-i18n="features.h2">What it does</h2>
-      <p class="sub" data-i18n="features.sub">Everything a screenshot tool needs, nothing it does not.</p>
-      <div class="grid three">
-        <div class="card">
-          <span class="icon">⌗</span>
-          <h3 data-i18n="f1.h">Region capture</h3>
-          <p data-i18n="f1.p">Pixel-accurate at any display scaling, including 125% and 150% Windows scaling.</p>
+    <section class="band" id="install">
+      <div class="wrap install-grid">
+        <div>
+          <h2 data-i18n="install.h2">Install in under a minute</h2>
+          <p class="section-intro" data-i18n="install.intro">
+            Install directly from the Chrome Web Store, or load the unpacked extension folder from GitHub if you prefer testing the latest commit locally.
+          </p>
+          <div class="install-cta-wrap">
+            <a
+              class="btn-primary"
+              href="https://chromewebstore.google.com/detail/jhfgnoghmgkedofkebeldlholnigmloj"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="install.cta"
+            >Install from Chrome Web Store</a>
+            <a href="https://github.com/JohnWish1590/ShotThink" target="_blank" rel="noopener noreferrer" data-i18n="install.source">
+              Browse source code and unpacked guide on GitHub
+            </a>
+          </div>
         </div>
-        <div class="card">
-          <span class="icon">✎</span>
-          <h3 data-i18n="f2.h">Six annotation tools</h3>
-          <p data-i18n="f2.p">Rectangle, ellipse, arrow, pen, text and mosaic, with undo. Colours and font size are remembered.</p>
-        </div>
-        <div class="card">
-          <span class="icon">T</span>
-          <h3 data-i18n="f3.h">Text that previews itself</h3>
-          <p data-i18n="f3.p">Opens where your mouse is, wraps at the selection edge, and draws exactly as it looked while typing.</p>
-        </div>
-        <div class="card">
-          <span class="icon">⤓</span>
-          <h3 data-i18n="f4.h">Long capture</h3>
-          <p data-i18n="f4.p">Scrolls the page and stitches by exact scroll position. Sticky headers are suppressed so they do not repeat.</p>
-        </div>
-        <div class="card">
-          <span class="icon">◷</span>
-          <h3 data-i18n="f5.h">One chat per day</h3>
-          <p data-i18n="f5.p">Each day gets a conversation named <code>YYYY-MM-DD</code>. Later captures append to it, numbered.</p>
-        </div>
-        <div class="card">
-          <span class="icon">◧</span>
-          <h3 data-i18n="f6.h">Selected text</h3>
-          <p data-i18n="f6.p">Right-click any selected text → Send to AI. No clipboard reading, no global keyboard hooks.</p>
+
+        <ol class="steps-list">
+          <li>
+            <div>
+              <strong data-i18n="install.s1h">Add ShotThink to Chrome, Edge, or Brave</strong>
+              <span data-i18n="install.s1p">Install from the Chrome Web Store, or enable Developer mode at chrome://extensions and load the chrome-extension folder.</span>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong data-i18n="install.s2h">Sign in to ChatGPT or Gemini</strong>
+              <span data-i18n="install.s2p">Keep your normal web login in the same browser profile. ShotThink never reads or stores your credentials.</span>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong data-i18n="install.s3h">Press Alt+Shift+S or right-click selected text</strong>
+              <span data-i18n="install.s3p">Crop, mark up, pick a prompt preset, and send straight into today's fast-mode conversation.</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="band band-tinted" id="faq">
+      <div class="wrap">
+        <h2 data-i18n="faq.h2">Frequently asked questions</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="faq.q1h">Does ShotThink work with free ChatGPT and Gemini accounts?</summary>
+            <p data-i18n="faq.q1p">Yes. It operates inside whatever web account you are already signed in to. If the official ChatGPT or Gemini web page works in your browser, ShotThink works with it.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q2h">Are my screenshots or selected text sent to a third-party server?</summary>
+            <p data-i18n="faq.q2p">No. There is no developer server or analytics relay. Data moves directly inside your browser from the page you captured to your own ChatGPT or Gemini tab.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q3h">Why does it switch ChatGPT and Gemini back to fast mode?</summary>
+            <p data-i18n="faq.q3p">Quick screenshot questions work best with immediate replies rather than multi-minute reasoning or Work/Deep Research modes. You can toggle this preference anytime in Settings.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q4h">Need to capture desktop apps outside the browser?</summary>
+            <p data-i18n="faq.q4p">Browser extensions only see web tabs. For whole-desktop capture, floating desktop pins, and system-wide translation on Windows, check out Mouse4 by the same author.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q5h">What if ChatGPT or Gemini changes its page layout?</summary>
+            <p data-i18n="faq.q5p">ShotThink pauses cleanly and shows the exact reason in its diagnostics panel instead of blindly retrying or losing your capture, allowing quick selector updates.</p>
+          </details>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <section id="install">
-    <div class="wrap">
-      <h2 data-i18n="install.h2">Install</h2>
-      <p class="sub" data-i18n="install.sub">
-        ShotThink is available on the Chrome Web Store. It automates the ChatGPT
-        page you already use, so it needs an existing ChatGPT sign-in.
-      </p>
-      <ol class="steps">
-        <li>
-          <strong data-i18n="i1.h">Download and unzip</strong>
-          <span data-i18n="i1.p"><a href="https://github.com/JohnWish1590/ShotThink/releases/download/v1.2.0/ShotThink-1.2.0.zip">ShotThink-1.2.0.zip</a>
-          into a folder you will keep.</span>
-        </li>
-        <li>
-          <strong data-i18n="i2.h">Open <code>chrome://extensions/</code></strong>
-          <span data-i18n="i2.p">and turn on <strong>Developer mode</strong> in the top right.</span>
-        </li>
-        <li>
-          <strong data-i18n="i3.h">Click “Load unpacked”</strong>
-          <span data-i18n="i3.p">and select the folder you unzipped.</span>
-        </li>
-        <li>
-          <strong data-i18n="i4.h">Sign in to chatgpt.com</strong>
-          <span data-i18n="i4.p">in the same browser profile. ShotThink uses that session; it never reads
-          your credentials.</span>
-        </li>
-        <li>
-          <strong data-i18n="i5.h">Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></strong>
-          <span data-i18n="i5.p">or click the toolbar icon. <code>Ctrl+Shift+S</code> is reserved by Chrome
-          for “Save page as”, so it cannot be used.</span>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <section id="safety">
-    <div class="wrap">
-      <h2 data-i18n="safety.h2">Safety</h2>
-      <p class="sub" data-i18n="safety.sub">
-        These are not edge cases bolted on afterwards. They are the reason the tool
-        is usable at all.
-      </p>
-      <div class="warn" data-i18n="s1">
-        <strong>A send whose outcome is unknown is never retried automatically.</strong>
-        It is marked uncertain and you check the conversation. A duplicate screenshot
-        in your chat is worse than asking you to look.
-      </div>
-      <div class="warn" data-i18n="s2">
-        <strong>An existing draft is never overwritten.</strong>
-        If the composer already has text in it, the send stops and tells you.
-      </div>
-      <div class="warn" data-i18n="s3">
-        <strong>A generating answer is never interrupted.</strong>
-        The queue waits for it to finish rather than cutting in.
-      </div>
-      <div class="warn" data-i18n="s4">
-        <strong>Restricted pages are detected before injection.</strong>
-        <code>chrome://</code>, the Web Store, the PDF viewer and the extension's own
-        pages cannot be captured; the tool says so instead of failing silently.
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span data-i18n="footer.tag">ShotThink · Capture, annotate, ask in fast mode.</span>
+      <div class="footer-links">
+        <a href="https://chromewebstore.google.com/detail/jhfgnoghmgkedofkebeldlholnigmloj" target="_blank" rel="noopener noreferrer" data-i18n="footer.store">Chrome Web Store</a>
+        <a href="privacy.html" data-i18n="footer.privacy">Privacy Policy</a>
+        <a href="https://github.com/JohnWish1590/ShotThink" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/JohnWish1590/ShotThink/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.changelog">Changelog</a>
+        <a href="https://github.com/JohnWish1590/ShotThink/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="footer.license">MIT License</a>
+        <a href="https://johnwish1590.github.io/Mouse4/" target="_blank" rel="noopener noreferrer">Mouse4</a>
       </div>
     </div>
-  </section>
+  </footer>
 
-  <section id="permissions">
-    <div class="wrap">
-      <h2 data-i18n="perm.h2">Permissions</h2>
-      <p class="sub" data-i18n="perm.sub">
-        No <code>&lt;all_urls&gt;</code>. No <code>debugger</code>. No cookie access.
-      </p>
-      <table>
-        <thead><tr><th data-i18n="perm.th1">Permission</th><th data-i18n="perm.th2">Why</th></tr></thead>
-        <tbody>
-          <tr><td><code>activeTab</code></td><td data-i18n="perm.r1">Capture and annotate only the tab you invoke it on. Granted by your click or shortcut — never standing access to every site.</td></tr>
-          <tr><td><code>scripting</code></td><td data-i18n="perm.r2">Inject the overlay into that tab.</td></tr>
-          <tr><td><code>storage</code></td><td data-i18n="perm.r3">Queue metadata, the daily-chat mapping, and your settings.</td></tr>
-          <tr><td><code>contextMenus</code></td><td data-i18n="perm.r4">The “Send to AI” item for selected text.</td></tr>
-          <tr><td><code>alarms</code></td><td data-i18n="perm.r5">Settle jobs whose page died mid-send.</td></tr>
-          <tr><td><code>chatgpt.com</code></td><td data-i18n="perm.r6">Upload the image and press send on your behalf.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="faq">
-    <div class="wrap">
-      <h2 data-i18n="faq.h2">Questions</h2>
-      <div class="grid two" style="margin-top:28px">
-        <div class="card">
-          <h3 data-i18n="q1.h">Does it work with a free ChatGPT account?</h3>
-          <p data-i18n="q1.p">Yes. It uses whatever the browser is signed in to. If the web page works, ShotThink works.</p>
-        </div>
-        <div class="card">
-          <h3 data-i18n="q2.h">Will my screenshots be sent to your server?</h3>
-          <p data-i18n="q2.p">No. There is no server. The image goes from your browser to chatgpt.com and nowhere else.</p>
-        </div>
-        <div class="card">
-          <h3 data-i18n="q3.h">Why can't it capture WeChat or Excel?</h3>
-          <p data-i18n="q3.p">A browser extension can only see browser content. For the whole desktop, the same author makes <a href="https://github.com/JohnWish1590/Mouse4">Mouse4</a>, a Windows tool.</p>
-        </div>
-        <div class="card">
-          <h3 data-i18n="q4.h">What happens if ChatGPT changes its page?</h3>
-          <p data-i18n="q4.p">Sending pauses and tells you, rather than guessing. The selectors are redundant and the failure is visible, so an update can fix it quickly.</p>
-        </div>
-        <div class="card">
-          <h3 data-i18n="q5.h">Do I need to keep a ChatGPT tab open?</h3>
-          <p data-i18n="q5.p">Yes. It runs in the background and does not need to be in front, but closing it stops delivery.</p>
-        </div>
-        <div class="card">
-          <h3 data-i18n="q6.h">Is Firefox supported?</h3>
-          <p data-i18n="q6.p">No. The extension relies on Chromium's <code>captureVisibleTab</code> and <code>scripting</code> behaviour.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="download">
-    <div class="wrap">
-      <h2 data-i18n="get.h2">Get it</h2>
-      <p class="sub" data-i18n="get.sub">Free, MIT licensed, and about 80 KB.</p>
-      <div class="hero-actions">
-        <a class="btn" href="https://github.com/JohnWish1590/ShotThink/releases/download/v1.2.0/ShotThink-1.2.0.zip" data-i18n="get.download">Download v1.2.0</a>
-        <a class="btn ghost" href="https://github.com/JohnWish1590/ShotThink" data-i18n="get.source">Source on GitHub</a>
-        <a class="btn ghost" href="https://github.com/JohnWish1590/ShotThink/blob/main/CHANGELOG.md" data-i18n="get.changelog">Changelog</a>
-      </div>
-    </div>
-  </section>
-
-</main>
-
-<footer class="site">
-  <div class="wrap">
-    <span data-i18n="footer.tag">ShotThink · Capture, annotate, ask.</span>
-    <div class="right">
-      <a href="https://github.com/JohnWish1590/ShotThink">GitHub</a>
-      <a href="https://github.com/JohnWish1590/ShotThink/blob/main/LICENSE" data-i18n="footer.license">MIT License</a>
-      <a href="https://github.com/JohnWish1590/Mouse4">Mouse4</a>
-    </div>
-  </div>
-</footer>
-
-<script src="i18n.js"></script>
+  <script src="i18n.js"></script>
 </body>
 </html>

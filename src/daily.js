@@ -29,6 +29,129 @@ function promptFor(job) {
   return `${job.day}｜第 ${String(job.ordinal).padStart(2, '0')} 条｜${job.captureTime}\n\n固定分析规则：\n${job.rules}\n\n本条是独立的新问题，请主要分析本次截图；除非我明确要求，不要关联前面的截图。请先简短给出结论，再说明必要的依据。\n[ShotThink 消息编号：${job.id}]`;
 }
 
+function canonicalChatTarget(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.origin !== 'https://chatgpt.com' || !/^\/c\/[^/]+$/.test(url.pathname)) return '';
+    if (decodeURIComponent(url.href).includes('local-chatgpt:')) return '';
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+async function chatModeForTab(tabId, targetUrl) {
+  await waitForTab(tabId);
+  const [{ result: mode }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [targetUrl],
+    func: async url => {
+      const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        if (location.href !== url) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+          continue;
+        }
+        const workHeader = [...document.querySelectorAll('button')].some(el =>
+          el.getClientRects().length &&
+          /ChatGPT\s+Work/i.test(el.getAttribute('aria-label') || el.textContent || '')
+        );
+        if (workHeader) return 'work';
+        const inputs = [...document.querySelectorAll('[contenteditable="true"][role="textbox"],.ProseMirror[contenteditable="true"],textarea')]
+          .filter(el => el.getClientRects().length);
+        const input = inputs.find(el => el.getAttribute('contenteditable') === 'true') || inputs[0];
+        const label = input?.getAttribute('aria-label') || input?.getAttribute('placeholder') || '';
+        if (/ChatGPT\s+Work/i.test(label)) return 'work';
+        if (/Ask ChatGPT|Ask anything|Message ChatGPT|询问\s*ChatGPT|问问\s*ChatGPT/i.test(label)) return 'chat';
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      return 'unknown';
+    }
+  });
+  return mode;
+}
+
+async function findReusableChatTab({ targetUrl = '', preferredTabId = null, sourceTabId = null } = {}) {
+  const canonicalTarget = targetUrl ? canonicalChatTarget(targetUrl) : '';
+  const matchesTarget = url => canonicalTarget && canonicalChatTarget(url) === canonicalTarget;
+  const isBlankHome = url => {
+    try {
+      const parsed = new URL(String(url || ''));
+      return parsed.origin === 'https://chatgpt.com' && (parsed.pathname === '/' || parsed.pathname === '');
+    } catch { return false; }
+  };
+
+  let preferredWindowId = null;
+  if (sourceTabId && chrome.tabs?.get) {
+    try { preferredWindowId = (await chrome.tabs.get(sourceTabId))?.windowId ?? null; } catch {}
+  }
+
+  // 1. Reuse the previously bound daily tab if still valid.
+  if (preferredTabId && chrome.tabs?.get) {
+    try {
+      const existing = await chrome.tabs.get(preferredTabId);
+      if (existing?.id) {
+        if (canonicalTarget && matchesTarget(existing.url)) return existing;
+        if (!canonicalTarget && isBlankHome(existing.url)) return existing;
+      }
+    } catch {}
+  }
+
+  let tabs = [];
+  if (chrome.tabs?.query) {
+    try { tabs = await chrome.tabs.query({}); } catch {}
+  }
+  const score = tab => (preferredWindowId !== null && tab.windowId === preferredWindowId ? 10 : 0) + (tab.active ? 2 : 0);
+  const chatTabs = tabs
+    .filter(item => item?.id && /^https:\/\/chatgpt\.com\//i.test(item.url || ''))
+    .sort((a, b) => score(b) - score(a) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+
+  // 2. Reuse any open tab already showing the target conversation.
+  if (canonicalTarget) {
+    const exact = chatTabs.find(item => matchesTarget(item.url));
+    if (exact) return exact;
+    // Navigate an existing blank ChatGPT home tab in-place instead of opening a new tab.
+    const blank = chatTabs.find(item => isBlankHome(item.url));
+    if (blank && chrome.tabs?.update) {
+      await chrome.tabs.update(blank.id, { url: canonicalTarget });
+      return blank;
+    }
+  } else {
+    // 3. First daily send of the day: reuse an existing blank ChatGPT home tab if available.
+    const blank = chatTabs.find(item => isBlankHome(item.url));
+    if (blank) return blank;
+  }
+
+  // 4. Reuse preferredTabId in-place if it belongs to ChatGPT and targetUrl is specified.
+  if (canonicalTarget && preferredTabId && chrome.tabs?.get && chrome.tabs?.update) {
+    try {
+      const prev = await chrome.tabs.get(preferredTabId);
+      if (prev?.id && /^https:\/\/chatgpt\.com\//i.test(prev.url || '')) {
+        await chrome.tabs.update(prev.id, { url: canonicalTarget });
+        return prev;
+      }
+    } catch {}
+  }
+
+  // 5. Only create a single tab inside the current window when no reusable tab exists.
+  const createOptions = { url: canonicalTarget || 'https://chatgpt.com/', active: false };
+  if (preferredWindowId !== null) createOptions.windowId = preferredWindowId;
+  return chrome.tabs.create(createOptions);
+}
+
+async function prepareSelectedConversation(job) {
+  const targetUrl = canonicalChatTarget(job.targetUrl);
+  if (!targetUrl) throw Error('选中的对话地址无效，未发送。');
+
+  const tab = await findReusableChatTab({ targetUrl, sourceTabId: job.sourceTabId });
+
+  const mode = await chatModeForTab(tab.id, targetUrl);
+  if (mode === 'unknown') throw Error('无法确认选中的 ChatGPT 对话，未发送。');
+  if (mode === 'work') throw Error('选中的对话处于 Work 模式，未发送。');
+  job.targetUrl = targetUrl;
+  return tab;
+}
+
 async function prepareDaily(job) {
   const day = job.captureDate || localDate(job.created);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Error('截图日期无效，未发送。');
@@ -65,14 +188,11 @@ async function prepareDaily(job) {
 
   if (entry.url && !entry.url.startsWith('https://chatgpt.com/c/')) throw Error('保存的日期对话地址无效，未发送。');
 
-  let tab;
-  if (entry.tabId && entry.senderVersion === '1.0.0') {
-    try {
-      const existing = await chrome.tabs.get(entry.tabId);
-      if (existing.url === entry.url) tab = existing;
-    } catch {}
-  }
-  if (!tab) tab = await chrome.tabs.create({ url: entry.url || 'https://chatgpt.com/', active: false });
+  let tab = await findReusableChatTab({
+    targetUrl: entry.url || '',
+    preferredTabId: entry.tabId || null,
+    sourceTabId: job.sourceTabId
+  });
 
   if (!entry.url && recoverHistory) {
     await waitForTab(tab.id);
@@ -172,7 +292,12 @@ async function prepareDaily(job) {
     if (mode === 'unknown') throw Error('Could not confirm the loaded conversation mode. No screenshot was uploaded.');
     if (mode === 'work') {
       // New screenshots must not inherit the mode of a legacy Work thread.
-      tab = await chrome.tabs.create({ url: 'https://chatgpt.com/', active: false });
+      // Navigate the same tab to a fresh ChatGPT home page instead of spawning another tab.
+      if (chrome.tabs?.update) {
+        await chrome.tabs.update(tab.id, { url: 'https://chatgpt.com/' });
+      } else {
+        tab = await chrome.tabs.create({ url: 'https://chatgpt.com/', active: false });
+      }
       entry.url = '';
       entry.named = false;
     }
@@ -186,14 +311,13 @@ async function prepareDaily(job) {
 }
 
 async function saveDailyReceipt(job, url) {
-  if (!url.startsWith('https://chatgpt.com/c/')) throw Error('无法确认日期对话地址；请核对，不要重复发送。');
-  if (decodeURIComponent(url).includes('local-chatgpt:')) {
-    throw Error('对话地址仍是临时地址，尚未确认服务器保存；请核对，不要重复发送。');
-  }
+  const canonical = canonicalChatTarget(url);
+  if (!canonical) throw Error('无法确认日期对话地址；请核对，不要重复发送。');
   const { days = {} } = await chrome.storage.local.get('days');
   const entry = days[job.day] || { nextOrdinal: job.ordinal + 1 };
-  if (entry.url && entry.url !== url) throw Error('日期对话地址发生变化，请核对；未自动重发。');
-  Object.assign(entry, { url, tabId: job.tabId, blocked: false });
+  const storedCanonical = entry.url ? canonicalChatTarget(entry.url) : '';
+  if (storedCanonical && storedCanonical !== canonical) throw Error('日期对话地址发生变化，请核对；未自动重发。');
+  Object.assign(entry, { url: canonical, tabId: job.tabId, blocked: false });
   days[job.day] = entry;
   await chrome.storage.local.set({ days });
 }
@@ -221,86 +345,128 @@ async function markDailyUncertain(job) {
  * the current state.
  */
 async function nameDaily(job) {
-  const { days = {} } = await chrome.storage.local.get('days');
-  if (days[job.day]?.named) return;
+  const namingLocks = globalThis.__stChatgptNaming || (globalThis.__stChatgptNaming = new Map());
+  if (namingLocks.has(job.day)) return namingLocks.get(job.day);
+  const pending = (async () => {
+    const { autoNameDaily = true } = await chrome.storage.local.get('autoNameDaily');
+    if (autoNameDaily === false) return;
+    const { days = {} } = await chrome.storage.local.get('days');
 
-  // Re-read the entry: another call may have completed while this one waited.
-  const entry = days[job.day] || (days[job.day] = {});
+    // Re-read the entry: another call may have completed while this one waited.
+    const entry = days[job.day] || (days[job.day] = {});
 
-  let result;
-  let failure = '';
-  try {
-    if (!job.tabId) throw Error('标签页已关闭');
-    await waitForTab(job.tabId);
-    await chrome.scripting.executeScript({ target: { tabId: job.tabId }, files: ['src/sender.js'] });
-    result = await chrome.tabs.sendMessage(job.tabId, { type: 'renameDaily', title: job.day, url: job.url });
-    if (!result?.ok) throw Error(result?.error || '网页未确认标题。');
-  } catch (error) {
-    failure = error.message;
-  }
-
-  // Before recording a failure, ask the page whether the title is already
-  // correct. A rename can succeed and still report an error if the menu closes
-  // or the tab navigates afterwards, and telling the user "naming failed" for a
-  // chat that is already named is worse than saying nothing.
-  if (failure && job.tabId) {
+    let result;
+    let failure = '';
+    let firstFailure = '';
+    let phase = '准备页面';
+    const log = event => typeof recordNamingEvent === 'function'
+      ? recordNamingEvent({ provider: 'chatgpt', day: job.day, ordinal: job.ordinal, ...event }).catch(() => {})
+      : Promise.resolve();
+    await log({ status: '开始', phase });
     try {
+      if (!job.tabId) throw Error('标签页已关闭');
+      await waitForTab(job.tabId);
       await chrome.scripting.executeScript({ target: { tabId: job.tabId }, files: ['src/sender.js'] });
-      const check = await chrome.tabs.sendMessage(job.tabId, {
-        type: 'verifyTitle',
-        title: job.day,
-        url: job.url
-      });
-      if (check?.ok) {
-        failure = '';
-        result = { ok: true, alreadyNamed: true };
+      if (entry.named) {
+        phase = '核对已有标题';
+        const check = await chrome.tabs.sendMessage(job.tabId, {
+          type: 'verifyTitle',
+          title: job.day,
+          url: job.url
+        });
+        if (check?.ok) {
+          await log({ status: '成功', phase, detail: '标题已是日期' });
+          return;
+        }
       }
-    } catch {
-      // The tab is gone, so the failure reason stands.
+      phase = '网页重命名';
+      result = await chrome.tabs.sendMessage(job.tabId, { type: 'renameDaily', title: job.day, url: job.url });
+      if (!result?.ok) throw Error(result?.error || '网页未确认标题。');
+    } catch (error) {
+      failure = error.message;
+      firstFailure = failure;
+      await log({ status: '失败', phase, detail: failure });
     }
-  }
 
-  if (!failure || result?.alreadyNamed) {
-    entry.named = true;
-    entry.warning = '';
-  } else {
-    // Keep the reason, but make clear the screenshot itself was delivered.
-    entry.warning = `截图已发送；日期命名未完成：${failure}`;
-  }
-
-  await chrome.storage.local.set({ days });
-  await mutate(jobs => {
-    for (const stored of jobs) {
-      if (stored.day === job.day && stored.status === 'sent') stored.warning = entry.warning || '';
+    // Before recording a failure, ask the page whether the title is already
+    // correct. A rename can succeed and still report an error if the menu closes
+    // or the tab navigates afterwards, and telling the user "naming failed" for a
+    // chat that is already named is worse than saying nothing.
+    if (failure && job.tabId) {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: job.tabId }, files: ['src/sender.js'] });
+        const check = await chrome.tabs.sendMessage(job.tabId, {
+          type: 'verifyTitle',
+          title: job.day,
+          url: job.url
+        });
+        if (check?.ok) {
+          failure = '';
+          result = { ok: true, alreadyNamed: true };
+        }
+      } catch {
+        // The tab is gone, so the failure reason stands.
+      }
     }
-  });
+
+    if (!failure || result?.alreadyNamed) {
+      entry.named = true;
+      entry.warning = '';
+    } else {
+      entry.named = false;
+      // Keep the reason, but make clear the screenshot itself was delivered.
+      entry.warning = `截图已发送；日期命名未完成：${failure}`;
+    }
+
+    if (!failure) await log({ status: '成功', phase, detail: firstFailure ? '复核确认标题已是日期' : (result?.alreadyNamed ? '标题已是日期' : '') });
+
+    await chrome.storage.local.set({ days });
+    await mutate(jobs => {
+      for (const stored of jobs) {
+        if (normalizeProvider(stored.provider) === 'chatgpt' && stored.day === job.day && stored.status === 'sent') stored.warning = entry.warning || '';
+      }
+    });
+  })().finally(() => namingLocks.delete(job.day));
+  namingLocks.set(job.day, pending);
+  return pending;
 }
 
 async function repairDailyTitles(skipDays = new Set()) {
   const { days = {}, jobs = [] } = await chrome.storage.local.get(['days', 'jobs']);
+  const today = localDate(Date.now());
+  let openTabs = [];
+  try { openTabs = await chrome.tabs.query({}); } catch {}
   for (const [day, entry] of Object.entries(days)) {
     if (entry.named || !entry.url || skipDays.has(day)) continue;
-    const completed = jobs.find(j => j.day === day && j.status === 'sent' && j.url === entry.url);
+    const completed = jobs.find(j => j.day === day && j.status === 'sent' && canonicalChatTarget(j.url) === canonicalChatTarget(entry.url));
     if (!completed) continue;
-    let tab;
-    if (entry.tabId && entry.senderVersion === '1.0.0') {
+    const canonical = canonicalChatTarget(entry.url);
+    let tab = null;
+    if (entry.tabId) {
       try {
         const existing = await chrome.tabs.get(entry.tabId);
-        if (existing.url === entry.url) tab = existing;
+        if (canonicalChatTarget(existing.url) === canonical) tab = existing;
       } catch {}
     }
-    if (!tab) tab = await chrome.tabs.create({ url: entry.url, active: false });
+    if (!tab) {
+      tab = openTabs.find(item => item?.id && canonicalChatTarget(item.url) === canonical) || null;
+    }
+    // Never spawn background tabs just to rename old historical days.
+    if (!tab) {
+      if (day !== today) continue;
+      continue;
+    }
     entry.tabId = tab.id;
     entry.senderVersion = '1.0.0';
     await chrome.storage.local.set({ days });
     try {
       await waitForTab(tab.id);
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/sender.js'] });
-      await nameDaily({ ...completed, tabId: tab.id });
+      await nameDaily({ ...completed, url: canonical, tabId: tab.id });
     } catch (error) {
       await mutate(stored => {
         for (const j of stored) {
-          if (j.day === day && j.status === 'sent') j.warning = `截图已发送；日期命名未完成：${error.message}`;
+          if (normalizeProvider(j.provider) === 'chatgpt' && j.day === day && j.status === 'sent') j.warning = `截图已发送；日期命名未完成：${error.message}`;
         }
       });
     }

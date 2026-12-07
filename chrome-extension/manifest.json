@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "ShotThink：网页截图问 AI",
+  "version": "2.0.4",
+  "description": "框选网页内容、标注重点并套用快捷提示词，一键发送到你已登录的 ChatGPT 或 Gemini 快速模式对话；支持长截图与右键发送选中文字，无需 API Key。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "ShotThink — capture",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "commands": {
+    "capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Capture the visible area"
+    },
+    "send_to_last_target": {
+      "suggested_key": {
+        "default": "Alt+Shift+1",
+        "mac": "Alt+Shift+1"
+      },
+      "description": "Send selected text to the most recently used AI conversation"
+    },
+    "repeat_last_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+2",
+        "mac": "Alt+Shift+2"
+      },
+      "description": "Repeat the last AI target and prompt preset on selected text"
+    }
+  },
+  "options_page": "ui/options.html",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

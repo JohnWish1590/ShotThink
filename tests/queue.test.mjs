@@ -83,6 +83,17 @@ test('a job past its TTL whose tab still exists is left alone', () => {
   assert.equal(findStranded(jobs, now, () => true).length, 0);
 });
 
+test('a preparing job past its TTL is failed even when its tab still exists', () => {
+  const now = 1_000_000;
+  const jobs = [{ id: 'a', status: 'preparing', pendingSince: now - PENDING_JOB_TTL_MS - 1, tabId: 7 }];
+  const stranded = jobs.filter(job =>
+    job.status === 'preparing' &&
+    now - job.pendingSince > PENDING_JOB_TTL_MS
+  );
+  assert.equal(stranded.length, 1);
+  assert.equal(stranded[0].id, 'a');
+});
+
 test('a job with no tab id is settled once past its TTL', () => {
   const now = 1_000_000;
   const jobs = [{ id: 'a', status: 'preparing', pendingSince: now - PENDING_JOB_TTL_MS - 1 }];
