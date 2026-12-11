@@ -112,14 +112,23 @@
     !/(?:\bthinking\b|\bextended\b|\bheavy\b|\bpro\b|思考|深度思考|推理)/i.test((value || '').trim());
 
   function reasoningControl() {
-    const candidates=[...document.querySelectorAll('button,[role="button"],[aria-haspopup],[data-testid*="model"],[data-testid*="reason"]')]
-      .filter(visible);
-    return candidates.find(el=>{
-      const label=controlLabel(el);
-      const metadata=[el.getAttribute?.('aria-label'),el.getAttribute?.('title'),el.getAttribute?.('data-testid')].filter(Boolean).join(' ');
-      const hasModelOrEffort=/(?:gpt|sol|luna|astra|model|reasoning|thinking|effort|intelligence|模型|推理|思考)/i.test(metadata) ||
-        /(?:gpt|sol|luna|astra|instant|fast|low|medium|high|max|extra\s+high|light|thinking|pro|即时|快速|低|中|高|极高|思考)/i.test(label);
-      return hasModelOrEffort && (el.getAttribute?.('aria-haspopup') || /(?:model|reasoning|thinking|effort|模型|推理|思考)/i.test(metadata));
+    const candidates = [...document.querySelectorAll('button,[role="button"],[data-testid*="model"],[data-testid*="reason"]')]
+      .filter(el => visible(el) && el.tagName !== 'A' && !el.closest?.('nav,aside'));
+    // Priority 1: explicit ChatGPT model / reasoning switcher controls (never sidebar Chat/Work switcher or citation links).
+    const explicit = candidates.find(el => {
+      const metadata = [el.getAttribute?.('aria-label'), el.getAttribute?.('title'), el.getAttribute?.('data-testid')].filter(Boolean).join(' ');
+      if (/切换模式|chatgpt-citation/i.test(metadata)) return false;
+      return /(?:选择\s*ChatGPT\s*模型|select\s*chatgpt\s*model|model-switcher|reasoning|thinking|effort)/i.test(metadata);
+    });
+    if (explicit) return explicit;
+    // Priority 2: composer form dropdown button whose label mentions model or effort level.
+    return candidates.find(el => {
+      const label = controlLabel(el);
+      const metadata = [el.getAttribute?.('aria-label'), el.getAttribute?.('title'), el.getAttribute?.('data-testid')].filter(Boolean).join(' ');
+      if (/切换模式|chatgpt-citation/i.test(metadata)) return false;
+      const hasModelOrEffort = /(?:model|reasoning|thinking|effort|intelligence|模型|推理|思考)/i.test(metadata) ||
+        /(?:gpt|\d\.\d|sol|luna|astra|instant|fast|low|medium|high|max|extra\s+high|light|thinking|pro|即时|快速|低|中|高|极高|思考)/i.test(label);
+      return hasModelOrEffort && (el.getAttribute?.('aria-haspopup') === 'menu' || /(?:model|reasoning|thinking|effort|模型|推理|思考)/i.test(metadata));
     });
   }
 
@@ -129,22 +138,98 @@
         /^(?:即时|快速)$/i.test((el.getAttribute?.('data-value') || '').trim()));
   }
 
+  function reasoningSlider() {
+    const row = document.querySelector?.('[data-reasoning-slider="true"]');
+    return visible(row) ? row : null;
+  }
+
   function closeReasoningMenu(trigger) {
-    const open=trigger?.getAttribute?.('aria-expanded')==='true' || instantOption() ||
+    try {
+      if (typeof KeyboardEvent === 'function') {
+        document.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+      }
+    } catch {}
+    const open = trigger?.getAttribute?.('aria-expanded') === 'true' || reasoningSlider() || instantOption() ||
       [...document.querySelectorAll('[role="menu"],[role="listbox"],[data-radix-menu-content]')].some(visible);
     if (trigger && open) { try { trigger.click(); } catch {} }
   }
 
-  async function ensureInstantMode() {
-    const trigger=reasoningControl();
-    if(!trigger) return false;
-    if(instantLabel(controlLabel(trigger))) return true;
-    try { trigger.click(); } catch { return false; }
-    let option;
-    try { option=await waitFor(instantOption,2500,''); } catch { closeReasoningMenu(trigger); return false; }
-    try { option.click(); } catch { closeReasoningMenu(trigger); return false; }
+  async function openRadixTrigger(trigger) {
     try {
-      await waitFor(()=>instantLabel(controlLabel(reasoningControl())) || selectedControl(instantOption()),2500,'');
+      if (typeof PointerEvent === 'function') {
+        trigger.dispatchEvent?.(new PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 1, pointerType: 'mouse' }));
+        trigger.dispatchEvent?.(new PointerEvent('pointerup', { bubbles: true, button: 0, buttons: 0, pointerType: 'mouse' }));
+        await sleep(180);
+      }
+    } catch {}
+    const opened = trigger?.getAttribute?.('aria-expanded') === 'true' ||
+      Boolean(reasoningSlider() || instantOption()) ||
+      [...document.querySelectorAll('[role="menu"],[role="listbox"],[data-radix-menu-content]')].some(visible);
+    if (!opened) {
+      try { trigger.click(); } catch {}
+    }
+  }
+
+  async function ensureInstantMode() {
+    const trigger = reasoningControl();
+    if (!trigger) return false;
+    if (instantLabel(controlLabel(trigger))) return true;
+    await openRadixTrigger(trigger);
+    let target;
+    try {
+      target = await waitFor(() => {
+        const slider = reasoningSlider();
+        if (slider) return { kind: 'slider', el: slider };
+        const opt = instantOption();
+        if (opt) return { kind: 'option', el: opt };
+        return null;
+      }, 2500, '');
+    } catch {
+      closeReasoningMenu(trigger);
+      return false;
+    }
+
+    if (target.kind === 'slider') {
+      const row = target.el;
+      const thumb = () => row.querySelector?.('[role="slider"]');
+      const minVal = Number(thumb()?.getAttribute?.('aria-valuemin') ?? 0);
+      try { row.focus?.(); } catch {}
+      let reachedMin = false;
+      for (let step = 0; step < 5; step++) {
+        const currentThumb = thumb();
+        const nowVal = currentThumb ? Number(currentThumb.getAttribute?.('aria-valuenow')) : NaN;
+        if (Number.isFinite(nowVal) && nowVal <= minVal) {
+          reachedMin = true;
+          break;
+        }
+        try {
+          if (typeof KeyboardEvent === 'function') {
+            row.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37, bubbles: true, cancelable: true }));
+          }
+        } catch {}
+        await sleep(160);
+        const afterThumb = thumb();
+        const afterVal = afterThumb ? Number(afterThumb.getAttribute?.('aria-valuenow')) : NaN;
+        if (Number.isFinite(afterVal) && afterVal <= minVal) {
+          reachedMin = true;
+          break;
+        }
+      }
+      if (!reachedMin) {
+        const firstStop = row.querySelector?.('span[style*="left: calc(0%"]');
+        if (firstStop) {
+          try { firstStop.click?.(); } catch {}
+          await sleep(180);
+        }
+      }
+      closeReasoningMenu(trigger);
+      await sleep(180);
+      return reachedMin || instantLabel(controlLabel(reasoningControl()));
+    }
+
+    try { target.el.click(); } catch { closeReasoningMenu(trigger); return false; }
+    try {
+      await waitFor(() => instantLabel(controlLabel(reasoningControl())) || selectedControl(instantOption()), 2500, '');
       return true;
     } catch {
       closeReasoningMenu(trigger);
@@ -293,9 +378,16 @@
      */
     if (alreadyNamed(message.title)) return {ok: true, alreadyNamed: true};
 
-    await waitFor(()=>!generating(),150000,'回答尚未结束，暂未改名。');
+    await waitFor(()=>!generating(),300000,'回答尚未结束，暂未改名。');
     // The title may have been set while we were waiting.
     if (alreadyNamed(message.title)) return {ok: true, alreadyNamed: true};
+    // Dismiss any stale popover menu (e.g. model switcher) before locating the conversation menu.
+    try {
+      if (typeof KeyboardEvent === 'function' && [...document.querySelectorAll('[role="menu"]')].some(visible)) {
+        document.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+        await sleep(150);
+      }
+    } catch {}
     const currentRows=()=>[...document.querySelectorAll('a[href]')].filter(a=>{
       try { return !new URL(a.href).hash && new URL(a.href).pathname===location.pathname && visible(a); }
       catch { return false; }
@@ -320,46 +412,79 @@
       }
       return null;
     };
-    const currentLink=()=>currentRows().find(link=>link.textContent.trim()===message.title) || currentRows()[0];
-    if(currentLink()?.textContent.trim()===message.title || document.title===message.title)return {ok:true};
-    if(!currentRows().some(link=>rowMenu(link))) {
-      const sidebar=[...document.querySelectorAll('button'), ...document.querySelectorAll('[role="button"]')].find(b=>visible(b) && /^(?:显示|打开|展开|切换)侧边栏$|^(?:show|open|toggle)\s+sidebar$/i.test((b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim()));
-      if(sidebar)sidebar.click();
-    }
-    const menu=await waitFor(()=>{
-      for(const link of currentRows()) {const button=rowMenu(link);if(button)return button;}
-      const header=document.querySelector('button[data-testid="conversation-options-button"]');
-      if(visible(header))return header;
-      const headerFallback=[...document.querySelectorAll('header button, main button')].find(b=>
-        visible(b) && !b.closest('form') &&
+    const headerTitleMenuBtn = () => [...document.querySelectorAll('header button[aria-haspopup="menu"]')].find(b => {
+      if (!visible(b) || b.closest?.('form, nav, aside')) return false;
+      const label = [b.getAttribute?.('aria-label'), b.getAttribute?.('title'), b.textContent].filter(Boolean).join(' ').trim();
+      if (!label || /(?:选择\s*ChatGPT\s*模型|model|模型|share|分享|profile|账号|账户|account|upgrade|续订|plus|pro)/i.test(label)) return false;
+      return true;
+    }) || null;
+    const findMenuCandidates = () => {
+      const list = [];
+      for (const link of currentRows()) {
+        const button = rowMenu(link);
+        if (button && !list.includes(button)) list.push(button);
+      }
+      const titleBtn = headerTitleMenuBtn();
+      if (titleBtn && !list.includes(titleBtn)) list.push(titleBtn);
+      const header = document.querySelector('button[data-testid="conversation-options-button"]');
+      if (visible(header) && !list.includes(header)) list.push(header);
+      const headerFallback = [...document.querySelectorAll('header button, main button')].find(b =>
+        visible(b) && !b.closest?.('form') &&
         /^(?:打开)?(?:对话|聊天)(?:操作|选项)|^(?:open\s+)?(?:chat|conversation)\s+options$/i.test((b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim())
       );
-      if(headerFallback)return headerFallback;
-      return null;
-    },10000,'找不到当前聊天的重命名菜单。');
-    /*
-     * Menu-open detection has to be tolerant.
-     *
-     * ChatGPT's menu is a Radix popover whose aria-expanded is not always
-     * present, and a re-render can replace the trigger element after it opened.
-     * The reliable signal is whether a Rename item is on screen, so that is
-     * checked first.
-     */
-    const isRenameItem=el=>visible(el) && /^(rename|重命名)(?:\s*r)?$/i.test(readText(el));
-    const renameItemVisible=()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')]
-      .some(isRenameItem);
-    const menuOpened=()=>renameItemVisible() ||
-      menu?.getAttribute?.('aria-expanded')==='true' ||
-      [...document.querySelectorAll('[role="menu"]')].some(visible);
-    if(!menuOpened()) {
-      // Radix conversation menus open on pointerdown, not HTMLElement.click().
-      menu.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1,pointerType:'mouse'}));
-      menu.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,buttons:0,pointerType:'mouse'}));
-      await sleep(200);
-      if(!menuOpened())menu.click();
+      if (headerFallback && !list.includes(headerFallback)) list.push(headerFallback);
+      return list;
+    };
+    const currentLink=()=>currentRows().find(link=>link.textContent.trim()===message.title) || currentRows()[0];
+    if(currentLink()?.textContent.trim()===message.title || document.title===message.title)return {ok:true};
+    if(!findMenuCandidates().length) {
+      const sidebar=[...document.querySelectorAll('button'), ...document.querySelectorAll('[role="button"]')].find(b=>visible(b) && /^(?:显示|打开|展开|切换)侧边栏$|^(?:show|open|toggle)\s+sidebar$/i.test((b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim()));
+      if(sidebar) {
+        sidebar.click();
+        await sleep(350);
+      }
     }
-    await waitFor(menuOpened,5000,'当前聊天的操作菜单未展开，日期命名未完成。');
-    const rename=await waitFor(()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')].find(isRenameItem),5000,'找不到重命名选项。');
+    const candidates = await waitFor(() => {
+      const found = findMenuCandidates();
+      return found.length ? found : null;
+    }, 10000, '找不到当前聊天的重命名菜单。');
+    const isRenameItem=el=>visible(el) && /^(rename|重命名)(?:\s*r)?$/i.test(readText(el));
+    const findRenameItem=()=>[...document.querySelectorAll('[role="menuitem"], [role="menu"] button')].find(isRenameItem) || null;
+    const renameItemVisible=()=>Boolean(findRenameItem());
+    let rename = null;
+    let openedAnyMenu = false;
+    for (const menu of candidates) {
+      const menuOpened=()=>renameItemVisible() ||
+        menu?.getAttribute?.('aria-expanded') === 'true' ||
+        [...document.querySelectorAll('[role="menu"]')].some(visible);
+      if (!renameItemVisible()) {
+        // Radix conversation menus open on pointerdown, not HTMLElement.click().
+        menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 1, pointerType: 'mouse' }));
+        menu.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, buttons: 0, pointerType: 'mouse' }));
+        await sleep(220);
+        if (!menuOpened()) menu.click();
+      }
+      try {
+        await waitFor(menuOpened, 2500, '');
+        openedAnyMenu = true;
+      } catch {
+        continue;
+      }
+      try {
+        rename = await waitFor(findRenameItem, 2500, '');
+        if (rename) break;
+      } catch {
+        // Close this menu and try the next candidate (e.g. header title dropdown vs sidebar row menu).
+        try {
+          if (typeof KeyboardEvent === 'function') {
+            document.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+            await sleep(150);
+          }
+        } catch {}
+      }
+    }
+    if (!openedAnyMenu) throw Error('当前聊天的操作菜单未展开，日期命名未完成。');
+    if (!rename) throw Error('找不到重命名选项。');
     rename.click();
     const isRenameInput = el => {
       if (!visible(el)) return false;
@@ -375,7 +500,7 @@
       if (active?.tagName === 'INPUT' && isRenameInput(active)) return active;
       const preferred = [...document.querySelectorAll('[role="dialog"] input, input[type="text"]')].find(isRenameInput);
       if (preferred) return preferred;
-      return [...document.querySelectorAll('nav input, aside input, input')].find(isRenameInput) || null;
+      return [...document.querySelectorAll('header input, nav input, aside input, input')].find(isRenameInput) || null;
     };
     const input=await waitFor(findRenameInput,5000,'找不到标题编辑框。');
     try { input.focus?.(); input.select?.(); } catch {}

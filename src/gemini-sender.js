@@ -111,10 +111,17 @@
     el?.getAttribute?.('data-value'), el?.textContent
   ].filter(Boolean).join(' '));
 
+  const isGeminiAutoLabel = value => {
+    const text = clean(value);
+    return (/(?:^|\b)auto(?:\b|$)|(?:^|\s)自动(?:\s|$)|当前模式为[“"']?(?:自动|auto)[”"']?|自动\s*根据需求/i.test(text)) &&
+      !/(?:\bthinking\b|\bpro\b|\bdeep\s*research\b|hydrogen|neon|carbon|思考|深度思考|深度研究)/i.test(text);
+  };
+
   const isGeminiFastLabel = value => {
     const text = clean(value);
+    if (isGeminiAutoLabel(text)) return true;
     return /(?:\bfast\b|\bflash\b|\binstant\b|快速|极速|即时)/i.test(text) &&
-      !/(?:\bthinking\b|\bpro\b|\bdeep\s*research\b|思考|深度思考|深度研究)/i.test(text);
+      !/(?:\bthinking\b|\bpro\b|\bdeep\s*research\b|hydrogen|neon|carbon|思考|深度思考|深度研究)/i.test(text);
   };
 
   function geminiModeControl() {
@@ -135,7 +142,7 @@
       const label = controlLabel(el);
       const isModeControl = Boolean(el.getAttribute?.('aria-haspopup')) ||
         /(?:mode|model|switcher|模型|模式)/i.test(meta);
-      const mentionsModel = /(?:\bfast\b|\bflash\b|\bthinking\b|\bpro\b|\binstant\b|快速|极速|思考|深度思考|即时)/i.test(label);
+      const mentionsModel = /(?:\bauto\b|\bfast\b|\bflash\b|\bthinking\b|\bpro\b|\binstant\b|hydrogen|neon|carbon|自动|快速|极速|思考|深度思考|即时)/i.test(label);
       return isModeControl && mentionsModel;
     }) || null;
   }
@@ -143,11 +150,14 @@
   function geminiFastOption() {
     const items = [
       ...document.querySelectorAll(
-        '[role="menuitem"],[role="menuitemradio"],[role="option"],[role="radio"],.mat-mdc-menu-item,[data-test-id*="mode-option"],button'
+        '[role="menuitemradio"],[role="option"],[role="menuitem"],[role="radio"],.mat-mdc-menu-item,[data-test-id*="mode-option"],button'
       )
     ].filter(visible);
     const trigger = geminiModeControl();
-    return items.find(el => el !== trigger && isGeminiFastLabel(controlLabel(el))) || null;
+    // Prefer Gemini's Auto ("自动") mode first; fall back to Fast/Flash on legacy Gemini UI.
+    return items.find(el => el !== trigger && isGeminiAutoLabel(controlLabel(el))) ||
+      items.find(el => el !== trigger && isGeminiFastLabel(controlLabel(el))) ||
+      null;
   }
 
   function closeGeminiModeMenu(trigger) {

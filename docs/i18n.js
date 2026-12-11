@@ -19,7 +19,7 @@
       'hero.h1': 'Capture any page, ask your AI in fast mode.',
       'hero.lead': 'Annotate a browser region or right-click selected text, apply a quick prompt preset, and send straight to your signed-in ChatGPT or Gemini chat with zero API keys.',
       'hero.cta': 'Add to Chrome',
-      'hero.note': 'Free and MIT licensed for Chrome, Edge, and Brave. Version 2.0.4.',
+      'hero.note': 'Free and MIT licensed for Chrome, Edge, and Brave. Version 2.0.6.',
       'hero.alt': 'ShotThink workflow animation showing region capture, annotation, prompt preset selection, and direct fast-mode delivery to ChatGPT and Gemini',
 
       'stage.caption': 'ShotThink 2.0 workflow: capture, annotate, route in fast mode',
@@ -54,9 +54,9 @@
       'workflow.p1': 'ShotThink never proxies your screenshots through an external server and never asks for an API key. It drives the official ChatGPT or Gemini web tab you are already signed in to.',
       'workflow.p2': 'Every send uses <strong>whatever your existing account already includes</strong>, switches out of slow deep-thinking or work modes automatically, and reuses the open tab in your current window instead of spawning tab clutter.',
       'workflow.gptMode': 'Chat + Instant enforced',
-      'workflow.gptDesc': 'Switches back to Chat and Instant mode before sending, attaches screenshots or selected text with your preset, and automatically names each day\'s chat YYYY-MM-DD.',
-      'workflow.gemMode': 'Fast mode enforced',
-      'workflow.gemDesc': 'Clears active Canvas or Deep Research tools, switches back to fast replies, waits for the first answer to settle, and keeps a separate daily dated conversation alongside ChatGPT.',
+      'workflow.gptDesc': 'Switches back to Chat and Instant mode (including the 6.2 effort slider) before sending, attaches screenshots or selected text with your preset, and automatically names each day\'s chat YYYY-MM-DD.',
+      'workflow.gemMode': 'Auto mode enforced',
+      'workflow.gemDesc': 'Clears active Canvas or Deep Research tools, switches back to Auto (or legacy Fast) mode, waits for the first answer to settle, and keeps a separate daily dated conversation alongside ChatGPT.',
       'workflow.reuseName': 'Same-window tab reuse',
       'workflow.reuseMode': 'Deduplicated daily targets',
       'workflow.reuseDesc': 'Reuses your existing daily conversation or blank home tab in the same window, and deduplicates today\'s open daily tabs so menus stay clean.',
@@ -153,7 +153,7 @@
       'hero.h1': '框选网页即问 AI，快速模式直达。',
       'hero.lead': '在任意网页框选标注或右键选中文字，一键套用快捷提示词，直接发往你已登录的 ChatGPT 或 Gemini 快速模式对话，无需 API Key。',
       'hero.cta': '前往 Chrome 商店安装',
-      'hero.note': '免费开源（MIT 协议），支持 Chrome、Edge 与 Brave。当前版本 v2.0.4。',
+      'hero.note': '免费开源（MIT 协议），支持 Chrome、Edge 与 Brave。当前版本 v2.0.6。',
       'hero.alt': 'ShotThink 工作流演示动图：框选网页图表、标注重点、套用快捷提示词并直发至已登录的 ChatGPT 或 Gemini 当日对话',
 
       'stage.caption': 'ShotThink 2.0 完整流程：框选标注、套用预设、快速模式直达',
@@ -188,9 +188,9 @@
       'workflow.p1': 'ShotThink 不经过任何第三方中转服务器，也不用申请 API Key。它直接操作你在浏览器里已经登录好的官方 ChatGPT 或 Gemini 页面。',
       'workflow.p2': '你原有账号里<strong>包含什么额度，它就用什么额度</strong>；发送前自动切回快速模式，避开耗时的深度思考与工作模式，并复用当前窗口已有标签页，不乱开新标签。',
       'workflow.gptMode': '自动切回 Chat + Instant',
-      'workflow.gptDesc': '发送前自动切回 Chat 对话与 Instant 快速模式，带上截图或选中文字及预设规则，每天自动归档并命名为 YYYY-MM-DD。',
-      'workflow.gemMode': '自动切回快速回答模式',
-      'workflow.gemDesc': '自动关闭残留的 Canvas 或深度研究工具，切回快速回复，等首轮回答落稳后再按日期命名，与 ChatGPT 各自独立归档。',
+      'workflow.gptDesc': '发送前自动切回 Chat 对话与 Instant 即时模式（适配 6.2 思考强度滑块），带上截图或选中文字及预设规则，每天自动归档并命名为 YYYY-MM-DD。',
+      'workflow.gemMode': '自动切回 Auto 自动模式',
+      'workflow.gemDesc': '自动关闭残留的 Canvas 或深度研究工具，切回 Auto（自动）模式（兼容旧版快速模式），等首轮回答落稳后再按日期命名，与 ChatGPT 各自独立归档。',
       'workflow.reuseName': '同窗口标签页复用',
       'workflow.reuseMode': '当日对话智能去重',
       'workflow.reuseDesc': '优先复用同一窗口内已打开的当日对话或空白首页，并自动把当日对话从右键和下拉重复列表中去重，菜单始终清爽。',
@@ -282,7 +282,7 @@
       },
       gemini: {
         cta: 'Gemini · Daily ▾',
-        meta: 'Clears special tools, enforces Fast mode, waits for reply settle, names chat 2026-12-07.'
+        meta: 'Clears special tools, switches to Auto mode, waits for reply settle, names chat 2026-12-11.'
       }
     },
     zh: {
@@ -292,7 +292,7 @@
       },
       gemini: {
         cta: 'Gemini · 当日对话 ▾',
-        meta: '清除深度研究/画布状态，切回快速模式，首轮回答完成后稳妥命名为 2026-12-07。'
+        meta: '清除深度研究/画布状态，自动切回 Auto 模式，首轮回答完成后稳妥命名为 2026-12-11。'
       }
     }
   };

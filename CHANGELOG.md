@@ -13,6 +13,20 @@ The version in `manifest.json` follows the release being distributed.
 
 ---
 
+## [2.0.6] - 2026-12-11
+
+### Fixed
+
+- Fix ChatGPT `reasoningControl()` falsely matching the sidebar `切换模式，当前模式：ChatGPT` button and `chatgpt-citation` links ahead of the composer's `选择 ChatGPT 模型` (`6.2 高`) button; now excludes `nav, aside` and `<a>` elements and prioritizes explicit model/reasoning switcher controls so `6.2 高` reliably switches down to `6.2 即时`.
+- Update Gemini `ensureFastMode()` to automatically switch to **Auto (`自动`)** mode on the new Gemini 4 mode picker (e.g. from `Hydrogen 高` / `Neon` / `Carbon`), while retaining fallback to `Fast / 快速` on legacy Gemini UI.
+
+## [2.0.5] - 2026-12-11
+
+### Fixed
+
+- Support ChatGPT 6.2's new `[data-reasoning-slider="true"]` effort slider (`6.2 高` → `6.2 中` → `6.2 即时`) in `ensureInstantMode()`, using Radix pointer open + `ArrowLeft` steps + `Escape` dismissal so sends no longer stay stuck in multi-minute High thinking mode.
+- Fix ChatGPT daily conversation renaming failing with "回答尚未结束" or "找不到重命名选项": extend the post-send generation wait timeout to 5 minutes, dismiss any stale open `[role="menu"]` before locating the rename menu, wait after expanding a collapsed sidebar, and support ChatGPT's header title dropdown menu (`header button[aria-haspopup="menu"]`) with automatic fallback across candidate menus.
+
 ## [2.0.4] - 2026-12-06
 
 ### Fixed

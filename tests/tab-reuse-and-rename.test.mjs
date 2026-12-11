@@ -204,4 +204,77 @@ import vm from 'node:vm';
   assert.equal(r2.ok, true, 'Angular data-test-id="conversation-title" must be confirmed');
 }
 
+// 5) ChatGPT header title dropdown menu rename (when sidebar is collapsed) + stale menu dismissal
+{
+  let listener;
+  let staleMenuOpen = true;
+  let headerMenuOpen = false;
+  let editing = false;
+  let titleText = '分析铜陵有色收益';
+
+  class Input {
+    constructor() { this._v = titleText; this.tagName = 'INPUT'; }
+    get value() { return this._v; }
+    set value(v) { this._v = v; }
+    getClientRects() { return [1]; }
+    getAttribute() { return null; }
+    closest() { return null; }
+    focus() {}
+    select() {}
+    blur() {}
+    dispatchEvent(ev) {
+      if (ev.type === 'keydown' && ev.key === 'Enter') {
+        titleText = this._v;
+        document.title = titleText;
+      }
+    }
+  }
+  const inlineInput = new Input();
+  const staleMenu = { getClientRects: () => staleMenuOpen ? [1] : [], getAttribute: () => null };
+  const renameItem = {
+    tagName: 'DIV', innerText: '重命名\nR', getClientRects: () => [1], getAttribute: () => null,
+    click() { editing = true; headerMenuOpen = false; document.activeElement = inlineInput; }
+  };
+  const headerTitleBtn = {
+    getClientRects: () => [1],
+    closest: () => null,
+    getAttribute: n => n === 'aria-haspopup' ? 'menu' : (n === 'aria-expanded' ? String(headerMenuOpen) : null),
+    get textContent() { return titleText; },
+    dispatchEvent(ev) { if (ev.type === 'pointerdown') headerMenuOpen = true; },
+    click() { headerMenuOpen = true; }
+  };
+  const document = {
+    title: titleText,
+    activeElement: null,
+    dispatchEvent(ev) {
+      if (ev.type === 'keydown' && ev.key === 'Escape') {
+        staleMenuOpen = false;
+        headerMenuOpen = false;
+      }
+    },
+    querySelector: () => null,
+    querySelectorAll(sel) {
+      if (sel === 'header button[aria-haspopup="menu"]') return [headerTitleBtn];
+      if (sel === '[role="menu"]') return staleMenuOpen ? [staleMenu] : [];
+      if (sel === '[role="menuitem"], [role="menu"] button') return headerMenuOpen ? [renameItem] : [];
+      if (sel === 'header input, nav input, aside input, input') return editing ? [inlineInput] : [];
+      return [];
+    }
+  };
+  const ctx = vm.createContext({
+    document, URL, setTimeout, HTMLInputElement: Input,
+    location: { origin: 'https://chatgpt.com', pathname: '/c/header-title-chat', href: 'https://chatgpt.com/c/header-title-chat' },
+    Event: class { constructor(type) { this.type = type; } },
+    PointerEvent: class { constructor(type, opts) { this.type = type; Object.assign(this, opts || {}); } },
+    MouseEvent: class {},
+    KeyboardEvent: class { constructor(type, opts) { this.type = type; Object.assign(this, opts || {}); } },
+    chrome: { runtime: { id: 'test', getManifest: () => ({ version: '2.0.5' }), onMessage: { addListener: fn => { listener = fn; }, removeListener() {} } } }
+  });
+  vm.runInContext(fs.readFileSync(new URL('../src/sender.js', import.meta.url), 'utf8'), ctx);
+  const res = await new Promise(resolve => listener({ type: 'renameDaily', title: '2026-12-11', url: 'https://chatgpt.com/c/header-title-chat' }, { id: 'test' }, resolve));
+  assert.equal(res.ok, true, res.error);
+  assert.equal(staleMenuOpen, false, 'stale unrelated menu must be dismissed before opening rename menu');
+  assert.equal(titleText, '2026-12-11');
+}
+
 console.log('Tab reuse & GPT/Gemini rename regression tests passed.');

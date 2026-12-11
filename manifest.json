@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ShotThink：网页截图问 AI",
-  "version": "2.0.4",
+  "version": "2.0.6",
   "description": "框选网页内容、标注重点并套用快捷提示词，一键发送到你已登录的 ChatGPT 或 Gemini 快速模式对话；支持长截图与右键发送选中文字，无需 API Key。",
   "permissions": [
     "activeTab",

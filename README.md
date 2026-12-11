@@ -50,7 +50,7 @@ that trade-off seriously — see [Safety](#safety) below.
 | **Long capture** | scrolls and stitches by exact `scrollY`; sticky headers suppressed so they do not repeat |
 | **Split-Button delivery** | one-click send to ChatGPT or Gemini (Today's chat or any open/historical conversation), reusing existing tabs in the same window |
 | **Quick prompt presets** | built-in and customizable one-click prompt templates available in both the capture toolbar and right-click menu |
-| **Fast-response mode** | automatically switches ChatGPT back to `Chat + Instant` (avoiding Work / heavy reasoning) and Gemini back to `Fast` before sending |
+| **Fast-response mode** | automatically switches ChatGPT back to `Chat + Instant` (including the 6.2 effort slider, avoiding Work / High reasoning) and Gemini back to `Auto` (with `Fast` fallback) before sending |
 | **Selected text & shortcuts** | live-updating right-click menu with presets, plus shortcuts for capture (`Alt+Shift+S`), active AI tab (`Alt+Shift+1`), and repeat last action (`Alt+Shift+2`) |
 | **Interface** | follows the browser language by default (Chinese / English) with manual override, light/dark/system themes, and a 4-section sidebar Settings hub |
 
@@ -102,7 +102,7 @@ Open Settings from the capture toolbar's gear icon, `chrome://extensions/` → *
 
 - **General & Shortcuts** — toolbar button size (22 / 26 / 31 px), remember-last-target toggle, and Chrome shortcut bindings (`Alt+Shift+S`, `Alt+Shift+1`, `Alt+Shift+2`).
 - **Prompt Presets** — create, edit, toggle, and reorder reusable prompt templates alongside your default analysis instructions (independent rule language preserved across UI language switches).
-- **AI & Fast Mode** — choose default AI (ChatGPT or Gemini), toggle automatic `Instant / Fast` switching, and toggle daily `YYYY-MM-DD` auto-naming.
+- **AI & Fast Mode** — choose default AI (ChatGPT or Gemini), toggle automatic `Instant / Auto` switching, and toggle daily `YYYY-MM-DD` auto-naming.
 - **Activity & Diagnostics** — filterable send history (All / Manual review / Sent), inline extension status, and collapsible local rename diagnostic logs (latest 200 entries).
 
 ## Safety
@@ -179,7 +179,7 @@ src/
   daily.js         ChatGPT daily-conversation routing and tab reuse
   gemini.js        Gemini daily-conversation routing and tab reuse
   sender.js        drives the ChatGPT page (Chat + Instant guard, upload, rename)
-  gemini-sender.js drives the Gemini page (Fast mode guard, paste, rename)
+  gemini-sender.js drives the Gemini page (Auto/Fast mode guard, paste, rename)
   i18n.js          zh/en localization
   rules.js         default analysis instructions
 ui/
